@@ -27,7 +27,12 @@ async function apiGet(path: string, apiKey: string) {
       await sleep(6500 * (attempt + 1));
       continue;
     }
-    if (!response.ok || (Array.isArray(body.errors) && body.errors.length)) {
+    const hasApiErrors = Array.isArray(body.errors)
+      ? body.errors.length > 0
+      : !!body.errors && typeof body.errors === "object"
+        ? Object.keys(body.errors).length > 0
+        : !!body.errors;
+    if (!response.ok || hasApiErrors) {
       throw new Error("API-Football " + path + " failed: " + errors);
     }
     return body;
@@ -108,12 +113,20 @@ Deno.serve(async (req) => {
     const statRows: any[] = [];
     let page = 1;
     let totalPages = 1;
+    let statsApiResults: number | null = null;
+    let statsApiErrors: any = null;
+    let statsPaging: any = null;
     do {
       const statsBody = await apiGet(
         "/players?team=" + REAL_MADRID_ID + "&league=" + LA_LIGA_ID + "&season=" + SEASON + "&page=" + page,
         apiKey,
       );
       statRows.push(...(Array.isArray(statsBody.response) ? statsBody.response : []));
+      if (page === 1) {
+        statsApiResults = Number.isFinite(Number(statsBody.results)) ? Number(statsBody.results) : null;
+        statsApiErrors = statsBody.errors ?? null;
+        statsPaging = statsBody.paging ?? null;
+      }
       totalPages = Number(statsBody.paging?.total || 1);
       page++;
     } while (page <= totalPages && page <= 4);
@@ -172,6 +185,10 @@ Deno.serve(async (req) => {
       season: SEASON + "/" + (SEASON + 1),
       squad_players: squadPlayers.length,
       statistics_records: statRows.length,
+      stats_api_results: statsApiResults,
+      stats_api_errors: statsApiErrors,
+      stats_paging: statsPaging,
+      stats_endpoint: "/players?team=" + REAL_MADRID_ID + "&league=" + LA_LIGA_ID + "&season=" + SEASON,
       players_synced: rows.length,
       stats_pages_requested: Math.min(totalPages, 4),
       profile_requests: profileRequests,
