@@ -1,0 +1,45 @@
+(function(){
+'use strict';
+const cfg=window.MW_SUPABASE_CONFIG;
+if(!cfg||!window.supabase)return;
+const db=window.supabase.createClient(cfg.url,cfg.publishableKey);
+const root=document.getElementById('mwPredictions');
+if(!root)return;
+let user=null, matches=[], myPredictions={};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const date=v=>new Date(v).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+const left=v=>{let n=Math.max(0,new Date(v).getTime()-Date.now());let d=Math.floor(n/86400000);n%=86400000;let h=Math.floor(n/3600000);n%=3600000;let m=Math.floor(n/60000);let s=Math.floor(n%60000/1000);return d+'d '+h+'h '+m+'m '+s+'s';};
+function styles(){if(document.getElementById('mwPredStyles'))return;let s=document.createElement('style');s.id='mwPredStyles';s.textContent=`
+#mwPredictions{margin:28px 0}.mw-pred-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:15px}.mw-pred-card{padding:20px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,#122d49,#0b1d32);margin-bottom:13px}.mw-count{font-size:clamp(23px,4vw,36px);font-weight:900;color:var(--gold2);letter-spacing:1px;margin:12px 0}.mw-fixture{display:flex;align-items:center;justify-content:space-around;text-align:center;gap:10px;margin:12px 0}.mw-team{font-weight:800;max-width:38%}.mw-scoreboard{font-size:32px;font-weight:900;letter-spacing:3px}.mw-pred-form{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-top:13px}.mw-pred-form label{font-size:11px;color:var(--muted)}.mw-pred-form input{display:block;width:100%;margin-top:5px;padding:11px;border-radius:9px;border:1px solid var(--line);background:#07182b;color:var(--text)}.mw-pred-form button{height:40px}.mw-pred-note{font-size:11px;color:var(--muted);margin-top:10px}.mw-pred-table{width:100%;border-collapse:collapse;font-size:12px}.mw-pred-table th,.mw-pred-table td{text-align:left;padding:10px 7px;border-bottom:1px solid var(--line)}.mw-pred-table th{color:var(--muted)}.mw-pred-status{font-size:11px;color:var(--green)}.mw-pred-message{font-size:12px;min-height:18px;color:var(--gold2);margin:8px 0}.mw-pred-message.error{color:#ff9b9b}
+@media(max-width:700px){.mw-pred-grid{grid-template-columns:1fr}.mw-pred-form{grid-template-columns:1fr 1fr}.mw-pred-form button{grid-column:1/-1}}`;document.head.appendChild(s);}
+function message(t,err){let n=root.querySelector('#mwPredMessage');if(n){n.textContent=t||'';n.classList.toggle('error',!!err);}}
+function matchCard(m){
+ const started=Date.now()>=new Date(m.kickoff_at).getTime()||m.status!=='scheduled';
+ const p=myPredictions[m.id];
+ let score=m.real_goals===null||m.real_goals===undefined?'—':m.real_goals+' — '+m.opponent_goals;
+ let state=m.status==='finished'?'Full time':m.status==='live'?'LIVE':m.status==='postponed'?'Postponed':started?'Kick-off reached':'Scheduled';
+ return '<article class="mw-pred-card"><div class="feature-head"><span class="pill">'+esc(m.competition||'Match')+'</span><span class="mw-pred-status">'+state+'</span></div><div class="mw-fixture"><div class="mw-team">♛<br>Real Madrid</div><div><div class="mw-scoreboard">'+(m.status==='scheduled'?'VS':score)+'</div><small class="mw-pred-note">'+(m.status==='scheduled'?'Kick-off: '+esc(date(m.kickoff_at)):esc(state))+'</small></div><div class="mw-team">⚽<br>'+esc(m.opponent)+'</div></div>'+
+ (m.status==='scheduled'&&!started?'<div class="mw-pred-note">Time until kick-off</div><div class="mw-count" data-countdown="'+esc(m.kickoff_at)+'">'+left(m.kickoff_at)+'</div>':'')+
+ (m.status==='live'?'<div class="mw-pred-note">Live scoreboard — updated by match data administrator.</div>':'')+
+ (m.status==='scheduled'&&!started?'<form class="mw-pred-form" data-match="'+m.id+'"><label>Real Madrid<input type="number" name="real" min="0" max="20" required value="'+(p?p.real_goals:'')+'"></label><label>'+esc(m.opponent)+'<input type="number" name="opponent" min="0" max="20" required value="'+(p?p.opponent_goals:'')+'"></label><button class="primary" type="submit">'+(p?'Update prediction':'Predict')+'</button></form><div class="mw-pred-note">'+(p?'Your prediction is saved. You can change it until kick-off.':'Sign in to save your prediction.')+'</div>':p?'<div class="mw-pred-note">Your prediction: '+p.real_goals+' — '+p.opponent_goals+'</div>':'<div class="mw-pred-note">Predictions are closed.</div>')+
+ '</article>';
+}
+async function load(){
+ root.innerHTML='<div class="section-head"><div><div class="eyebrow">MADRIDISTAS PREDICTIONS</div><h2>Predict the next match</h2><p>Make your prediction before kick-off and climb the leaderboard.</p></div><span class="pill">Fan points · No betting</span></div><div class="mw-pred-message" id="mwPredMessage"></div><div class="mw-pred-grid"><div><div id="mwUpcoming"><div class="mw-pred-card">Loading fixtures…</div></div><div class="mw-pred-card"><h3>Scoring rules</h3><p class="mw-pred-note">Exact score: 30 pts · Correct Madrid win: 20 pts · Correct draw: 15 pts · Correct goal difference with correct outcome: 15 pts · Incorrect prediction or Madrid loss: 5 pts.</p></div></div><div class="mw-pred-card"><h3>Supporter leaderboard</h3><div id="mwLeaderboard">Loading rankings…</div></div></div>';
+ const r=await db.from('mw_matches').select('*').order('kickoff_at',{ascending:true}).limit(20);
+ if(r.error){root.querySelector('#mwUpcoming').innerHTML='<div class="mw-pred-card">Database setup required: '+esc(r.error.message)+'. Run predictions-setup.sql in Supabase SQL Editor.</div>';return;}
+ matches=r.data||[];
+ if(user&&matches.length){const p=await db.from('mw_predictions').select('match_id,real_goals,opponent_goals,points').eq('user_id',user.id);if(!p.error)(p.data||[]).forEach(x=>myPredictions[x.match_id]=x);}
+ const upcoming=matches.filter(m=>m.status!=='finished'&&m.status!=='postponed');
+ const finished=matches.filter(m=>m.status==='finished').slice(0,5);
+ root.querySelector('#mwUpcoming').innerHTML=upcoming.length?upcoming.map(matchCard).join('')+(finished.length?'<h3>Recent results</h3>'+finished.map(matchCard).join(''):''):'<div class="mw-pred-card"><h3>No fixtures published yet</h3><p class="mw-pred-note">Upcoming fixtures will appear here after they are added to the match database. Until a verified fixture source is connected, the site administrator must enter fixtures in Supabase.</p></div>';
+ root.querySelectorAll('.mw-pred-form').forEach(f=>f.addEventListener('submit',savePrediction));
+ const lb=await db.rpc('get_mw_prediction_leaderboard');
+ if(lb.error){root.querySelector('#mwLeaderboard').textContent='Leaderboard will appear after database setup.';}
+ else {const rows=lb.data||[];root.querySelector('#mwLeaderboard').innerHTML=rows.length?'<table class="mw-pred-table"><thead><tr><th>#</th><th>Madridista</th><th>Pts</th></tr></thead><tbody>'+rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.display_name||x.username||'Madridista')+'</td><td><b>'+x.total_points+'</b></td></tr>').join('')+'</tbody></table>':'<p class="mw-pred-note">The leaderboard will populate after completed matches are scored.</p>';}
+}
+async function savePrediction(e){e.preventDefault();if(!user){message('Please sign in before submitting a prediction.',true);document.getElementById('loginBtn')?.click();return;}const f=e.currentTarget,id=Number(f.dataset.match),fd=new FormData(f),a=Number(fd.get('real')),b=Number(fd.get('opponent'));if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>20||b>20){message('Enter a score from 0 to 20 for both teams.',true);return;}const old=myPredictions[id];const payload={match_id:id,user_id:user.id,real_goals:a,opponent_goals:b};const q=old?db.from('mw_predictions').update({real_goals:a,opponent_goals:b}).eq('match_id',id).eq('user_id',user.id):db.from('mw_predictions').insert(payload);const r=await q;if(r.error){message(r.error.message.includes('started')?'Kick-off has passed. Predictions are closed.':r.error.message,true);return;}message('Prediction saved successfully.');await load();}
+function tick(){root.querySelectorAll('[data-countdown]').forEach(n=>{const t=new Date(n.dataset.countdown).getTime();n.textContent=left(n.dataset.countdown);if(Date.now()>=t){n.textContent='Kick-off reached';load();}});}
+async function start(){styles();const s=await db.auth.getSession();user=s.data.session?.user||null;await load();db.auth.onAuthStateChange((_e,v)=>{user=v?.user||null;myPredictions={};load();});setInterval(tick,1000);}
+start();
+})();
