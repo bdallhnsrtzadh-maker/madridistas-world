@@ -113,7 +113,7 @@
             '<div class="mw-post-actions"><button type="button" data-action="like" data-id="' + post.id + '"' + (!currentUser?' disabled':'') + '>' +
             (liked?'♥':'♡') + ' ' + rs.length + ' Like</button><button type="button" data-action="comments" data-id="' + post.id + '">Comments (' + cs.length + ')</button>' +
             (currentUser && currentUser.id !== post.user_id ? '<button type="button" data-action="report" data-id="' + post.id + '">Report</button>' : '') +
-            (currentUser && currentUser.id === post.user_id ? '<button type="button" data-action="delete-post" data-id="' + post.id + '">Delete</button>' : '') +
+            (currentUser && currentUser.id === post.user_id ? '<button type="button" data-action="edit-post" data-id="' + post.id + '">Edit</button><button type="button" data-action="delete-post" data-id="' + post.id + '">Delete</button>' : '') +
             '</div><div class="mw-comments" id="mwComments' + post.id + '" hidden><div>' +
             (commentHtml || '<p class="empty">No comments yet.</p>') + '</div>' +
             (currentUser ? '<form class="mw-comment-form" data-post="' + post.id + '"><input name="content" maxlength="1000" required placeholder="Write a comment…"><button class="primary" type="submit">Send</button></form>' : '<p class="empty">Sign in to comment.</p>') +
@@ -159,6 +159,22 @@
       error = found.error;
       if (!error && found.data) error = (await db.from('community_reactions').delete().eq('id',found.data.id)).error;
       else if (!error) error = (await db.from('community_reactions').insert({post_id:id,user_id:currentUser.id,reaction:'like'})).error;
+    } else if (action === 'edit-post') {
+      const existing = await db.from('community_posts').select('content').eq('id',id).eq('user_id',currentUser.id).maybeSingle();
+      error = existing.error;
+      if (!error && existing.data) {
+        const revised = prompt('Edit your post (maximum 2,000 characters):', existing.data.content);
+        if (revised === null) { button.disabled = false; return; }
+        const clean = revised.trim();
+        if (!clean || clean.length > 2000) {
+          say('Your post must contain 1–2,000 characters.',true);
+          button.disabled = false;
+          return;
+        }
+        error = (await db.from('community_posts').update({content:clean}).eq('id',id).eq('user_id',currentUser.id)).error;
+      } else if (!error) {
+        error = new Error('Post not found or you do not have permission to edit it.');
+      }
     } else if (action === 'delete-post') {
       if (!confirm('Delete this post? This cannot be undone.')) { button.disabled = false; return; }
       error = (await db.from('community_posts').delete().eq('id',id).eq('user_id',currentUser.id)).error;
