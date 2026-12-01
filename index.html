@@ -47,6 +47,7 @@
 .auth-user button{margin-top:10px}
 [hidden]{display:none!important}
 
+.mw-home-crest{width:48px;height:48px;object-fit:contain;display:block;margin:0 auto 7px}.mw-home-team{width:34%;font-weight:750}.mw-home-team span{display:block}.mw-standings-team{display:flex;align-items:center;gap:7px;min-width:0}.mw-standings-team img{width:22px;height:22px;object-fit:contain}.mw-standings-team span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -59,8 +60,8 @@
 <section class="hero"><div class="hero-grid">
  <div class="hero-main"><div class="eyebrow" data-i="eyebrow">Independent global fan community</div><h1 data-i="heroTitle">One club.<br>Millions of stories.</h1><p data-i="heroText">Your international home for Real Madrid match updates, player stats, fan votes and thoughtful football analysis.</p><div class="hero-actions"><a class="primary" href="#matches" style="text-decoration:none;padding:12px 17px" data-i="explore">Explore match centre</a><a class="ghost" href="#community" style="text-decoration:none;padding:12px 17px" data-i="join">Join the community</a></div></div>
  <div class="hero-side">
-  <div class="feature-card" id="matches"><div class="feature-head"><span data-i="lastMatch">LATEST MATCH</span><span class="tag" data-i="demo">DEMO DATA</span></div><div class="match"><div class="team"><div class="teammark">♛</div><span>Real Madrid</span></div><div><div class="score">2 — 1</div><div class="match-note" data-i="sampleResult">Sample result · not live</div></div><div class="team"><div class="teammark opponent">◈</div><span>Opponent FC</span></div></div><div class="feature-head"><span data-i="matchStatus">Friendly placeholder</span><span>90'</span></div></div>
-  <div class="feature-card"><div class="feature-head"><span data-i="nextFixture">NEXT FIXTURE</span><span class="pill" data-i="awaiting">Awaiting live feed</span></div><div class="match"><div class="team"><div class="teammark">♛</div><span>Real Madrid</span></div><div><div class="score">VS</div><div class="match-note" data-i="fixturePlaceholder">Fixture will appear here</div></div><div class="team"><div class="teammark opponent">⚽</div><span>Next opponent</span></div></div><div class="match-note" data-i="apiNote">Connect a football data provider to publish verified fixtures.</div></div>
+  <div class="feature-card" id="matches"><div class="feature-head"><span data-i="lastMatch">LATEST MATCH</span><span class="tag">OFFICIAL DATA</span></div><div class="match" id="mwLatestMatch"><div class="match-note">Loading latest result…</div></div><div class="feature-head" id="mwLatestMeta"><span>Real Madrid</span><span>—</span></div></div>
+  <div class="feature-card"><div class="feature-head"><span data-i="nextFixture">NEXT FIXTURE</span><span class="pill">UPCOMING</span></div><div class="match" id="mwNextFixture"><div class="match-note">Loading next fixture…</div></div><div class="match-note" id="mwNextMeta">Official fixture information</div></div>
  </div>
 </div></section>
 <section class="stats-row">
@@ -102,7 +103,7 @@
   <div class="player"><div class="player-top"><span>#08</span><span>MF</span></div><div class="player-avatar">⚙️</div><h3 data-i="playerC">Midfielder profile</h3><small data-i="profilePending">Official roster sync pending</small><div class="player-metrics"><span>Goals<b>—</b></span><span>Assists<b>—</b></span></div></div>
   <div class="player"><div class="player-top"><span>#09</span><span>FW</span></div><div class="player-avatar">⚽</div><h3 data-i="playerD">Forward profile</h3><small data-i="profilePending">Official roster sync pending</small><div class="player-metrics"><span>Goals<b>—</b></span><span>Shots<b>—</b></span></div></div>
  </div></div>
- <div class="card"><div class="section-head"><div><div class="eyebrow" data-i="standingsEyebrow">LEAGUE SNAPSHOT</div><h2 data-i="standingsTitle">Standings</h2></div><span class="pill" data-i="apiRequired">API required</span></div><table class="table"><thead><tr><th>#</th><th data-i="clubHead">Club</th><th data-i="played">P</th><th data-i="points">Pts</th></tr></thead><tbody><tr><td colspan="4" class="empty" data-i="tableEmpty">Connect a verified data feed to show the current table.</td></tr></tbody></table><p class="empty" data-i="manualOverride">Admin edits will be supported as overrides with a change history.</p></div>
+ <div class="card"><div class="section-head"><div><div class="eyebrow" data-i="standingsEyebrow">LEAGUE SNAPSHOT</div><h2 data-i="standingsTitle">Standings</h2></div><span class="pill" data-i="apiRequired">API required</span></div><table class="table"><thead><tr><th>#</th><th data-i="clubHead">Club</th><th data-i="played">P</th><th data-i="points">Pts</th></tr></thead><tbody id="mwStandingsBody"><tr><td colspan="4" class="empty">Loading official La Liga table…</td></tr></tbody></table><p class="empty" data-i="manualOverride">Admin edits will be supported as overrides with a change history.</p></div>
 </section>
 <section class="section grid-2" id="analysis">
  <div class="ai-box"><div class="ai-title"><div class="ai-icon">✦</div><div><div class="eyebrow">MADRID AI</div><h2 style="margin:2px 0" data-i="aiTitle">AI Football Intelligence</h2></div></div><p data-i="aiText">Match and player analysis grounded in verified statistics — not invented scores or unsupported predictions.</p><div class="ai-placeholder" data-i="aiPending">AI analysis is a planned integration. It will activate after live match data and a secure AI service are connected.</div></div>
