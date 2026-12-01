@@ -55,6 +55,8 @@ Deno.serve(async (req) => {
         kickoff_at: m.utcDate,
         home_team: m.homeTeam.name,
         is_home: madridHome,
+        real_team_crest: madridHome ? (m.homeTeam.crest || null) : (m.awayTeam.crest || null),
+        opponent_crest: madridHome ? (m.awayTeam.crest || null) : (m.homeTeam.crest || null),
         status: finished ? "finished" : live ? "live" : postponed ? "postponed" : "scheduled",
         real_goals: madridHome ? homeScore : awayScore,
         opponent_goals: madridHome ? awayScore : homeScore,
