@@ -38,8 +38,8 @@
     if (!notice) return;
     const fa = document.getElementById('language')?.value === 'fa';
     notice.textContent = seasonStatsAvailable
-      ? (fa ? 'فهرست رسمی بازیکنان متصل است؛ آمار فصل از منبع داده دریافت شده است.' : 'Official Real Madrid squad connected. Season statistics are available.')
-      : (fa ? 'فهرست رسمی ۳۷ بازیکن متصل است؛ منبع آمار فصل هنوز اطلاعاتی ارائه نکرده است.' : 'Official Real Madrid squad connected (37 players). Season statistics are not available from the provider yet.');
+      ? (fa ? 'فهرست رسمی بازیکنان متصل است؛ آمار فصل از SofaScore دریافت شده است.' : 'Official Real Madrid squad connected. Season statistics are available from SofaScore.')
+      : (fa ? 'فهرست رسمی ۳۷ بازیکن متصل است؛ آمار فصل هنوز از SofaScore دریافت نشده است.' : 'Official Real Madrid squad connected (37 players). Season statistics are not available from the provider yet.');
   }
 
   function renderPlayers() {
@@ -111,9 +111,13 @@
       '<div class="profile-stat"><small>Appearances</small><b>' + statValue(player.appearances) + '</b></div>' +
       '<div class="profile-stat"><small>Goals</small><b>' + statValue(player.goals) + '</b></div>' +
       '<div class="profile-stat"><small>Assists</small><b>' + statValue(player.assists) + '</b></div>' +
+      '<div class="profile-stat"><small>Minutes played</small><b>' + statValue(player.minutes_played) + '</b></div>' +
+      '<div class="profile-stat"><small>Average rating</small><b>' + statValue(player.rating) + '</b></div>' +
+      '<div class="profile-stat"><small>Total shots</small><b>' + statValue(player.total_shots) + '</b></div>' +
+      '<div class="profile-stat"><small>Tackles</small><b>' + statValue(player.tackles) + '</b></div>' +
       '<div class="profile-stat"><small>Height</small><b style="font-size:14px">' + escapeHtml(player.height || '—') + '</b></div>' +
       '<div class="profile-stat"><small>Weight</small><b style="font-size:14px">' + escapeHtml(player.weight || '—') + '</b></div>' +
-      '</div><p class="empty">' + (seasonStatsAvailable ? 'Season statistics supplied by API-Football.' : 'Season statistics are not currently available from the data provider.') + '</p></div>';
+      '</div><p class="empty">' + (seasonStatsAvailable ? 'Season statistics supplied by SofaScore via Crawlora.' : 'Season statistics are not currently available from SofaScore.') + '</p></div>';
 
     modal.querySelector('.auth-x').addEventListener('click', () => modal.remove());
     modal.addEventListener('click', event => { if (event.target === modal) modal.remove(); });
@@ -124,7 +128,7 @@
     if (notice) notice.textContent = 'Loading official Real Madrid squad…';
     const { data, error } = await db
       .from('mw_players')
-      .select('api_player_id,name,age,nationality,height,weight,shirt_number,position,photo,appearances,goals,assists,rating,is_current')
+      .select('api_player_id,name,age,nationality,height,weight,shirt_number,position,photo,appearances,goals,assists,rating,minutes_played,expected_goals,total_shots,accurate_passes_percentage,tackles,big_chances_created,is_current')
       .eq('is_current', true)
       .order('name', { ascending: true });
 
