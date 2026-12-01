@@ -113,6 +113,8 @@
  </div>
 </section>
 <section class="section" id="community"><div class="section-head"><div><div class="eyebrow" data-i="communitySpace">COMMUNITY SPACE</div><h2 data-i="communityTitle">Made for Madridistas</h2></div></div><div class="grid-2"><div class="card"><h3 data-i="globalCommunity">A global fan community</h3><p class="empty" data-i="globalText">Member profiles, discussions, predictions, supporter badges and rankings will be enabled after secure account and database setup.</p><button class="primary" id="joinBtn" data-i="createAccount">Create an account</button></div><div class="card"><h3 data-i="adminTools">Admin workspace</h3><p class="empty" data-i="adminText">A protected admin role will manage player profiles, images, team crests, editorial posts and manual data corrections.</p><button class="ghost" id="adminBtn" data-i="adminPreview">Admin panel preview</button></div></div></section>
+<div class="card" id="mwCommunityFeed" aria-live="polite"><div class="mw-feed-head"><h3>Madridistas Community Feed</h3><span class="pill">Posts &amp; discussions</span></div><div class="mw-empty">Loading community…</div></div>
+
 </main>
 <footer class="footer"><div class="wrap footer-inner"><span>© <span id="year"></span> Madridistas World · Independent fan project</span><span data-i="disclaimer">Not affiliated with or endorsed by Real Madrid C.F.</span></div></footer>
 <div class="modal" id="modal" aria-hidden="true">
@@ -212,5 +214,6 @@ renderPlayers();
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
 <script src="auth.js"></script>
+<script src="community.js"></script>
 
 </body></html>
