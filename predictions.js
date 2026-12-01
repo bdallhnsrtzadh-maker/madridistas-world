@@ -14,6 +14,30 @@ function styles(){if(document.getElementById('mwPredStyles'))return;let s=docume
 @media(max-width:700px){.mw-pred-grid{grid-template-columns:1fr}.mw-pred-form{grid-template-columns:1fr 1fr}.mw-pred-form button{grid-column:1/-1}.mw-team-crest{width:46px;height:46px}}`;document.head.appendChild(s);}
 function message(t,err){let n=root.querySelector('#mwPredMessage');if(n){n.textContent=t||'';n.classList.toggle('error',!!err);}}
 function teamMarkup(name,crest,fallback){const logo=crest?'<img class="mw-team-crest" src="'+esc(crest)+'" alt="'+esc(name)+' crest" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">':'<span class="mw-team-fallback">'+fallback+'</span>';return '<div class="mw-team">'+logo+'<span class="mw-team-name">'+esc(name)+'</span></div>';}
+function renderHomeWidgets(allMatches){
+ const latest=[...allMatches].filter(m=>m.status==="finished").sort((a,b)=>new Date(b.kickoff_at)-new Date(a.kickoff_at))[0];
+ const next=[...allMatches].filter(m=>m.status==="scheduled"&&new Date(m.kickoff_at)>new Date()).sort((a,b)=>new Date(a.kickoff_at)-new Date(b.kickoff_at))[0];
+ const team=(name,crest,fallback)=>'<div class="mw-home-team">'+(crest?'<img class="mw-home-crest" src="'+esc(crest)+'" alt="" onerror="this.style.display=\'none\'">':'<div class="teammark">'+fallback+'</div>')+'<span>'+esc(name)+'</span></div>';
+ const lastBox=document.getElementById("mwLatestMatch"),lastMeta=document.getElementById("mwLatestMeta");
+ if(lastBox){lastBox.innerHTML=latest?team("Real Madrid",latest.real_team_crest,"♛")+'<div><div class="score">'+latest.real_goals+' — '+latest.opponent_goals+'</div><div class="match-note">'+esc(date(latest.kickoff_at))+'</div></div>'+team(latest.opponent,latest.opponent_crest,"⚽"):'<div class="match-note">No completed match is available yet.</div>';}
+ if(lastMeta)lastMeta.innerHTML=latest?'<span>Latest result</span><span>Full time</span>':'<span>Latest result</span><span>—</span>';
+ const nextBox=document.getElementById("mwNextFixture"),nextMeta=document.getElementById("mwNextMeta");
+ if(nextBox){nextBox.innerHTML=next?team("Real Madrid",next.real_team_crest,"♛")+'<div><div class="score">VS</div><div class="match-note">'+esc(date(next.kickoff_at))+'</div></div>'+team(next.opponent,next.opponent_crest,"⚽"):'<div class="match-note">No upcoming fixture is available yet.</div>';}
+ if(nextMeta)nextMeta.textContent=next?(next.competition||"Match"):"Fixture data will appear after the next provider sync.";
+}
+async function renderStandings(){
+ const body=document.getElementById("mwStandingsBody");if(!body)return;
+ const q=await db.from("mw_standings").select("position,team_name,team_crest,played,points").eq("competition_code","PD").order("position",{ascending:true}).limit(20);
+ if(q.error){body.innerHTML='<tr><td colspan="4" class="empty">Standings unavailable: '+esc(q.error.message)+'</td></tr>';return;}
+ const rows=q.data||[];
+ if(!rows.length){body.innerHTML='<tr><td colspan="4" class="empty">The La Liga table will appear after the next successful data sync.</td></tr>';return;}
+ body.innerHTML=rows.map(x=>'<tr><td class="rank">'+x.position+'</td><td><div class="mw-standings-team">'+(x.team_crest?'<img src="'+esc(x.team_crest)+'" alt="" onerror="this.style.display=\'none\'">':'')+'<span>'+esc(x.team_name)+'</span></div></td><td>'+x.played+'</td><td><b>'+x.points+'</b></td></tr>').join("");
+ const madrid=rows.find(x=>/real madrid/i.test(x.team_name));
+ const stat=document.querySelector(".stats-row .stat:last-child .stat-value");
+ if(madrid&&stat)stat.textContent=madrid.position;
+ const foot=document.querySelector(".stats-row .stat:last-child .stat-foot");
+ if(madrid&&foot)foot.textContent="La Liga position";
+}
 function matchCard(m){
  const started=Date.now()>=new Date(m.kickoff_at).getTime()||m.status!=='scheduled';
  const p=myPredictions[m.id];
@@ -27,9 +51,11 @@ function matchCard(m){
 }
 async function load(){
  root.innerHTML='<div class="section-head"><div><div class="eyebrow">MADRIDISTAS PREDICTIONS</div><h2>Predict the next match</h2><p>Make your prediction before kick-off and climb the leaderboard.</p></div><span class="pill">Fan points · No betting</span></div><div class="mw-pred-message" id="mwPredMessage"></div><div class="mw-pred-grid"><div><div id="mwUpcoming"><div class="mw-pred-card">Loading fixtures…</div></div><div class="mw-pred-card"><h3>Scoring rules</h3><p class="mw-pred-note">Exact score: 30 pts · Correct Madrid win: 20 pts · Correct draw: 15 pts · Correct goal difference with correct outcome: 15 pts · Incorrect prediction or Madrid loss: 5 pts.</p></div></div><div class="mw-pred-card"><h3>Supporter leaderboard</h3><div id="mwLeaderboard">Loading rankings…</div></div></div>';
- const r=await db.from('mw_matches').select('*').order('kickoff_at',{ascending:true}).limit(20);
+ const r=await db.from('mw_matches').select('*').order('kickoff_at',{ascending:true}).limit(100);
  if(r.error){root.querySelector('#mwUpcoming').innerHTML='<div class="mw-pred-card">Database setup required: '+esc(r.error.message)+'. Run predictions-setup.sql in Supabase SQL Editor.</div>';return;}
  matches=r.data||[];
+ renderHomeWidgets(matches);
+ await renderStandings();
  if(user&&matches.length){const p=await db.from('mw_predictions').select('match_id,real_goals,opponent_goals,points').eq('user_id',user.id);if(!p.error)(p.data||[]).forEach(x=>myPredictions[x.match_id]=x);}
  const upcoming=matches.filter(m=>m.status!=='finished'&&m.status!=='postponed');
  const finished=matches.filter(m=>m.status==='finished').slice(0,5);
