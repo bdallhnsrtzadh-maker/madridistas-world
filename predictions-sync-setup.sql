@@ -10,8 +10,7 @@ alter table public.mw_matches
   add column if not exists last_synced_at timestamptz;
 
 create unique index if not exists mw_matches_external_id_uidx
-  on public.mw_matches(external_id)
-  where external_id is not null;
+  on public.mw_matches(external_id);
 
 create extension if not exists pg_cron with schema pg_catalog;
 create extension if not exists pg_net with schema extensions;
