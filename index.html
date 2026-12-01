@@ -160,61 +160,14 @@ document.getElementById('closeModal').onclick=()=>modal.classList.remove('open')
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',2400)}
 document.querySelectorAll('.vote').forEach(btn=>btn.addEventListener('click',()=>{const voted=localStorage.getItem('mw-demo-voted');if(voted){toast('You have already used your demo vote in this browser.');return}localStorage.setItem('mw-demo-voted',btn.dataset.name);document.querySelectorAll('.vote').forEach(b=>b.disabled=true);toast(dict[langEl.value].voteToast)}));
 
-const squadCopy=()=>dict[langEl.value]||dict.en;
-const initialPlayers=[];
-let players=JSON.parse(localStorage.getItem('mw-preview-players')||'null')||initialPlayers;
-const grid=document.getElementById('fullPlayerGrid'), search=document.getElementById('playerSearch'), pos=document.getElementById('positionFilter'), sort=document.getElementById('sortPlayers');
-function renderPlayers(){
- const d=squadCopy(), q=(search.value||'').toLowerCase(), p=pos.value, s=sort.value;
- let list=players.filter(x=>(x.name||'').toLowerCase().includes(q)&&(p==='all'||x.position===p));
- list.sort((a,b)=>s==='goals'?(b.goals||0)-(a.goals||0):s==='assists'?(b.assists||0)-(a.assists||0):s==='rating'?(b.rating||0)-(a.rating||0):(a.name||'').localeCompare(b.name||''));
- grid.innerHTML='';
- list.forEach(x=>{
-  const el=document.createElement('article');el.className='player';
-  const photo=x.photo?`<img src="${x.photo}" alt="">`:'⚽';
-  el.innerHTML=`<div class="player-top"><span>#${escapeHtml(x.shirt||'—')}</span><span>${escapeHtml(x.position||'—')}</span></div><div class="player-photo">${photo}</div><h3>${escapeHtml(x.name)}</h3><div class="player-badges"><span>${escapeHtml(x.nationality||d.unknown)}</span><span>${escapeHtml(x.injury||d.unknown)}</span></div><div class="player-metrics"><span>${d.goals}<b>${x.goals??'—'}</b></span><span>${d.assistsLabel}<b>${x.assists??'—'}</b></span><span>${d.rating}<b>${x.rating??'—'}</b></span></div>`;
-  el.addEventListener('click',()=>showPlayer(x));grid.appendChild(el);
- });
- document.getElementById('noPlayers').style.display=list.length?'none':'block';
-}
-function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function showPlayer(x){
- const d=squadCopy();showModal(x.name,`${d.position}: ${x.position||'—'} · ${d.shirt}: ${x.shirt||'—'} · ${d.nationality}: ${x.nationality||d.unknown}`);
- const box=document.querySelector('#modal .modal-box');
- let old=box.querySelector('.profile-stats');if(old)old.remove();
- const stats=document.createElement('div');stats.className='profile-stats';
- [[d.appearances,x.apps],[d.goals,x.goals],[d.assistsLabel,x.assists],[d.fouls,x.fouls],[d.rating,x.rating],[d.injury,x.injury||d.unknown]].forEach(([k,v])=>{const n=document.createElement('div');n.className='profile-stat';n.innerHTML=`<small>${escapeHtml(k)}</small><b>${escapeHtml(v??'—')}</b>`;stats.appendChild(n)});
- box.insertBefore(stats,box.querySelector('.modal-actions'));
-}
-function addPlayerForm(){
- const d=squadCopy();showModal(d.editPlayer,d.previewOnly);
- const box=document.querySelector('#modal .modal-box');let form=box.querySelector('#playerForm');if(form)form.remove();
- form=document.createElement('form');form.id='playerForm';
- form.innerHTML=`<div class="form-grid">
- <label>${d.playerName}<input name="name" required maxlength="70"></label>
- <label>${d.shirt}<input name="shirt" maxlength="4"></label>
- <label>${d.position}<select name="position"><option>GK</option><option>DF</option><option>MF</option><option>FW</option></select></label>
- <label>${d.nationality}<input name="nationality" maxlength="40"></label>
- <label>${d.goals}<input name="goals" type="number" min="0" value="0"></label>
- <label>${d.assistsLabel}<input name="assists" type="number" min="0" value="0"></label>
- <label>${d.appearances}<input name="apps" type="number" min="0" value="0"></label>
- <label>${d.fouls}<input name="fouls" type="number" min="0" value="0"></label>
- <label>${d.rating}<input name="rating" type="number" min="0" max="10" step=".1" value="0"></label>
- <label>${d.injury}<select name="injury"><option>${d.available}</option><option>${d.unknown}</option><option>Injured</option><option>Suspended</option></select></label>
- <label style="grid-column:1/-1">Photo upload<input name="photo" type="file" accept="image/*"></label></div>
- <div class="modal-actions"><button type="button" class="ghost" id="cancelPlayer">${d.cancel}</button><button type="submit" class="primary">${d.save}</button></div>`;
- box.querySelector('.modal-actions').style.display='none';box.appendChild(form);
- form.querySelector('#cancelPlayer').onclick=()=>{box.querySelector('.modal-actions').style.display='flex';form.remove()};
- form.onsubmit=e=>{e.preventDefault();const fd=new FormData(form),file=form.elements.photo.files[0];const save=photo=>{players.push({name:fd.get('name'),shirt:fd.get('shirt'),position:fd.get('position'),nationality:fd.get('nationality'),goals:+fd.get('goals'),assists:+fd.get('assists'),apps:+fd.get('apps'),fouls:+fd.get('fouls'),rating:+fd.get('rating'),injury:fd.get('injury'),photo});localStorage.setItem('mw-preview-players',JSON.stringify(players));box.querySelector('.modal-actions').style.display='flex';form.remove();modal.classList.remove('open');renderPlayers()};if(file){const r=new FileReader();r.onload=()=>save(r.result);r.readAsDataURL(file)}else save('')};
-}
-document.getElementById('addPlayerBtn').addEventListener('click',addPlayerForm);
-[search,pos,sort].forEach(el=>el.addEventListener('input',renderPlayers));
-renderPlayers();
+// Official squad cards are loaded by players.js after Supabase config is initialized.
+
 
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
+<script src="players.js?v=20261201a"></script>
 <script src="auth.js"></script>
 <script src="community.js"></script>
 <script src="predictions.js?v=20261201c"></script>
