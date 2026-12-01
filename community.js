@@ -102,7 +102,7 @@
           const liked = rs.some(r => r.user_id === (currentUser && currentUser.id));
           const commentHtml = cs.map(c => {
             const p = profiles[c.user_id] || {};
-            return '<div class="mw-comment"><strong>' + esc(p.display_name || 'Madridista') + '</strong><small>' + esc(timeAgo(c.created_at)) + '</small><p>' + esc(c.content) + '</p></div>';
+            return '<div class="mw-comment"><strong>' + esc(p.display_name || 'Madridista') + '</strong><small>' + esc(timeAgo(c.created_at)) + '</small><p>' + esc(c.content) + '</p>' + (currentUser && currentUser.id === c.user_id ? '<div class="mw-comment-actions"><button type="button" data-comment-action="edit" data-comment-id="' + c.id + '" data-post-id="' + post.id + '">Edit</button><button type="button" data-comment-action="delete" data-comment-id="' + c.id + '" data-post-id="' + post.id + '">Delete</button></div>' : '') + '</div>';
           }).join('');
           const card = document.createElement('article');
           card.className = 'mw-post';
@@ -143,8 +143,39 @@
     say('Your post has been published.');
   }
   async function handleAction(event) {
-    const button = event.target.closest('button[data-action]');
+    const button = event.target.closest('button[data-action],button[data-comment-action]');
     if (!button) return;
+    if (button.dataset.commentAction) {
+      if (!currentUser) return;
+      const commentId = Number(button.dataset.commentId);
+      const postId = Number(button.dataset.postId);
+      const action = button.dataset.commentAction;
+      button.disabled = true;
+      let result;
+      if (action === 'edit') {
+        const existing = await db.from('community_comments').select('content').eq('id',commentId).eq('user_id',currentUser.id).maybeSingle();
+        if (existing.error) result = existing;
+        else if (!existing.data) { say('Comment not found or you do not have permission to edit it.',true); button.disabled = false; return; }
+        else {
+          const revised = prompt('Edit your comment (maximum 1,000 characters):',existing.data.content);
+          if (revised === null) { button.disabled = false; return; }
+          const clean = revised.trim();
+          if (!clean || clean.length > 1000) { say('Your comment must contain 1–1,000 characters.',true); button.disabled = false; return; }
+          result = await db.from('community_comments').update({content:clean}).eq('id',commentId).eq('user_id',currentUser.id);
+        }
+      } else {
+        if (!confirm('Delete this comment? This cannot be undone.')) { button.disabled = false; return; }
+        result = await db.from('community_comments').delete().eq('id',commentId).eq('user_id',currentUser.id);
+      }
+      if (result && result.error) say(result.error.message || 'Comment action failed.',true);
+      else {
+        await loadFeed();
+        const panel = root.querySelector('#mwComments' + postId);
+        if (panel) panel.hidden = false;
+        say(action === 'edit' ? 'Comment updated.' : 'Comment deleted.');
+      }
+      return;
+    }
     const id = Number(button.dataset.id), action = button.dataset.action;
     if (action === 'comments') {
       const panel = root.querySelector('#mwComments' + id);
