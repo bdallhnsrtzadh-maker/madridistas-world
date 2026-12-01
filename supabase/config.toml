@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "sync-matches": {
+      "verify_jwt": false
+    }
+  }
+}
