@@ -76,6 +76,14 @@ Deno.serve(async (req) => {
       synced_at: syncedAt,
     }, { headers: corsHeaders });
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500, headers: corsHeaders });
+    const details = error && typeof error === "object"
+      ? {
+          message: "message" in error ? String((error as any).message) : "Unknown error",
+          code: "code" in error ? String((error as any).code) : undefined,
+          details: "details" in error ? String((error as any).details) : undefined,
+          hint: "hint" in error ? String((error as any).hint) : undefined,
+        }
+      : { message: String(error) };
+    return Response.json({ error: details }, { status: 500, headers: corsHeaders });
   }
 });
