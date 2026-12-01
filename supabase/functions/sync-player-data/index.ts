@@ -1,0 +1,129 @@
+// Madridistas World — API-Football squad and season statistics sync.
+// Keeps the existing football-data.org match/standings integration untouched.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-sync-token",
+};
+
+const API_BASE = "https://v3.football.api-sports.io";
+const REAL_MADRID_ID = 541;
+const LA_LIGA_ID = 140;
+const SEASON = 2026;
+
+async function apiGet(path: string, apiKey: string) {
+  const response = await fetch(API_BASE + path, {
+    headers: { "x-apisports-key": apiKey },
+  });
+  const body = await response.json();
+  if (!response.ok || (Array.isArray(body.errors) && body.errors.length)) {
+    throw new Error("API-Football " + path + " failed: " + JSON.stringify(body.errors || body));
+  }
+  return body;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return Response.json({ error: "POST required" }, { status: 405, headers: corsHeaders });
+
+  const expectedToken = Deno.env.get("MW_SYNC_TOKEN");
+  const suppliedToken = req.headers.get("x-sync-token");
+  if (!expectedToken || !suppliedToken || suppliedToken !== expectedToken) {
+    return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+  }
+
+  const apiKey = Deno.env.get("API_FOOTBALL_KEY");
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY");
+  if (!apiKey || !supabaseUrl || !serviceKey) {
+    return Response.json({ error: "Missing server environment configuration" }, { status: 500, headers: corsHeaders });
+  }
+
+  try {
+    // Current squad: one request, refreshed only when this function is invoked.
+    const squadBody = await apiGet("/players/squads?team=" + REAL_MADRID_ID, apiKey);
+    const squad = squadBody.response?.[0];
+    const squadPlayers = Array.isArray(squad?.players) ? squad.players : [];
+    if (!squadPlayers.length) {
+      return Response.json({
+        error: "API-Football returned no squad players. Check plan access and team ID.",
+        team_response_count: Array.isArray(squadBody.response) ? squadBody.response.length : 0,
+        api_errors: squadBody.errors || null,
+      }, { status: 502, headers: corsHeaders });
+    }
+
+    // Season statistics: request all pages reported by the provider, capped to protect the daily quota.
+    const statRows: any[] = [];
+    let page = 1;
+    let totalPages = 1;
+    do {
+      const statsBody = await apiGet(
+        "/players?team=" + REAL_MADRID_ID + "&league=" + LA_LIGA_ID + "&season=" + SEASON + "&page=" + page,
+        apiKey,
+      );
+      statRows.push(...(Array.isArray(statsBody.response) ? statsBody.response : []));
+      totalPages = Number(statsBody.paging?.total || 1);
+      page++;
+    } while (page <= totalPages && page <= 4);
+
+    const statsById = new Map<number, any>();
+    for (const item of statRows) {
+      const playerId = Number(item.player?.id);
+      if (playerId && Array.isArray(item.statistics) && item.statistics.length) {
+        statsById.set(playerId, item.statistics[0]);
+      }
+    }
+
+    const now = new Date().toISOString();
+    const rows = squadPlayers.map((p: any) => {
+      const id = Number(p.id);
+      const stats = statsById.get(id) || {};
+      const games = stats.games || {};
+      const goals = stats.goals || {};
+      const ratingValue = games.rating ? Number(games.rating) : null;
+      return {
+        api_player_id: id,
+        name: p.name || "Unknown player",
+        firstname: null,
+        lastname: null,
+        age: p.age ?? null,
+        nationality: null,
+        height: null,
+        weight: null,
+        shirt_number: p.number ?? null,
+        position: p.position || null,
+        photo: p.photo || (id ? "https://media.api-sports.io/football/players/" + id + ".png" : null),
+        appearances: Number(games.appearances || 0),
+        goals: Number(goals.total || 0),
+        assists: Number(goals.assists || 0),
+        rating: Number.isFinite(ratingValue) ? ratingValue : null,
+        is_current: true,
+        updated_at: now,
+      };
+    }).filter((p: any) => p.api_player_id > 0);
+
+    const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+    const { error } = await db.from("mw_players").upsert(rows, { onConflict: "api_player_id" });
+    if (error) throw error;
+
+    return Response.json({
+      ok: true,
+      provider: "API-Football",
+      team: squad.team?.name || "Real Madrid",
+      team_id: REAL_MADRID_ID,
+      league_id: LA_LIGA_ID,
+      season: SEASON + "/" + (SEASON + 1),
+      squad_players: squadPlayers.length,
+      statistics_records: statRows.length,
+      players_synced: rows.length,
+      stats_pages_requested: Math.min(totalPages, 4),
+      synced_at: now,
+    }, { headers: corsHeaders });
+  } catch (error) {
+    return Response.json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    }, { status: 502, headers: corsHeaders });
+  }
+});
