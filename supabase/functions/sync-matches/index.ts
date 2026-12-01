@@ -68,6 +68,45 @@ Deno.serve(async (req) => {
       if (error) throw error;
     }
 
+    // Fetch and store the official La Liga table without exposing the provider token to browsers.
+    let standingsSynced = 0;
+    let standingsError: string | null = null;
+    try {
+      const standingsResponse = await fetch(
+        "https://api.football-data.org/v4/competitions/PD/standings?season=2026",
+        { headers: { "X-Auth-Token": footballToken } },
+      );
+      const standingsBody = await standingsResponse.json();
+      if (!standingsResponse.ok) {
+        standingsError = "Standings provider returned HTTP " + standingsResponse.status;
+      } else {
+        const total = (standingsBody.standings || []).find((item: any) => item.type === "TOTAL");
+        const table = Array.isArray(total?.table) ? total.table : [];
+        const standingRows = table.map((item: any) => ({
+          competition_code: "PD",
+          team_name: item.team?.name || "Unknown",
+          team_crest: item.team?.crest || null,
+          position: item.position,
+          played: item.playedGames || 0,
+          won: item.won || 0,
+          draw: item.draw || 0,
+          lost: item.lost || 0,
+          points: item.points || 0,
+          goals_for: item.goalsFor || 0,
+          goals_against: item.goalsAgainst || 0,
+          goal_difference: item.goalDifference || 0,
+          updated_at: syncedAt,
+        }));
+        if (standingRows.length) {
+          const { error } = await db.from("mw_standings").upsert(standingRows, { onConflict: "competition_code,team_name" });
+          if (error) throw error;
+          standingsSynced = standingRows.length;
+        }
+      }
+    } catch (e) {
+      standingsError = e instanceof Error ? e.message : String(e);
+    }
+
     return Response.json({
       ok: true,
       provider: "football-data.org",
@@ -75,6 +114,8 @@ Deno.serve(async (req) => {
       season: "2026/27",
       received: matches.length,
       synced: rows.length,
+      standings_synced: standingsSynced,
+      standings_error: standingsError,
       synced_at: syncedAt,
     }, { headers: corsHeaders });
   } catch (error) {
