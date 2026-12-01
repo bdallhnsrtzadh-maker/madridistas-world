@@ -32,7 +32,7 @@ async function load(){
  if(user&&matches.length){const p=await db.from('mw_predictions').select('match_id,real_goals,opponent_goals,points').eq('user_id',user.id);if(!p.error)(p.data||[]).forEach(x=>myPredictions[x.match_id]=x);}
  const upcoming=matches.filter(m=>m.status!=='finished'&&m.status!=='postponed');
  const finished=matches.filter(m=>m.status==='finished').slice(0,5);
- root.querySelector('#mwUpcoming').innerHTML=upcoming.length?upcoming.map(matchCard).join('')+(finished.length?'<h3>Recent results</h3>'+finished.map(matchCard).join(''):''):'<div class="mw-pred-card"><h3>No fixtures published yet</h3><p class="mw-pred-note">Upcoming fixtures will appear here after they are added to the match database. Until a verified fixture source is connected, the site administrator must enter fixtures in Supabase.</p></div>';
+ root.querySelector('#mwUpcoming').innerHTML=upcoming.length?upcoming.map(matchCard).join('')+(finished.length?'<h3>Recent results</h3>'+finished.map(matchCard).join(''):''):'<div class="mw-pred-card"><h3>No fixtures published yet</h3><p class="mw-pred-note">Fixtures and results are synced automatically from the connected football data provider. New official kick-off times appear after the provider publishes them.</p></div>';
  root.querySelectorAll('.mw-pred-form').forEach(f=>f.addEventListener('submit',savePrediction));
  const lb=await db.rpc('get_mw_prediction_leaderboard');
  if(lb.error){root.querySelector('#mwLeaderboard').textContent='Leaderboard will appear after database setup.';}
@@ -40,6 +40,6 @@ async function load(){
 }
 async function savePrediction(e){e.preventDefault();if(!user){message('Please sign in before submitting a prediction.',true);document.getElementById('loginBtn')?.click();return;}const f=e.currentTarget,id=Number(f.dataset.match),fd=new FormData(f),a=Number(fd.get('real')),b=Number(fd.get('opponent'));if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>20||b>20){message('Enter a score from 0 to 20 for both teams.',true);return;}const old=myPredictions[id];const payload={match_id:id,user_id:user.id,real_goals:a,opponent_goals:b};const q=old?db.from('mw_predictions').update({real_goals:a,opponent_goals:b}).eq('match_id',id).eq('user_id',user.id):db.from('mw_predictions').insert(payload);const r=await q;if(r.error){message(r.error.message.includes('started')?'Kick-off has passed. Predictions are closed.':r.error.message,true);return;}message('Prediction saved successfully.');await load();}
 function tick(){root.querySelectorAll('[data-countdown]').forEach(n=>{const t=new Date(n.dataset.countdown).getTime();n.textContent=left(n.dataset.countdown);if(Date.now()>=t){n.textContent='Kick-off reached';load();}});}
-async function start(){styles();const s=await db.auth.getSession();user=s.data.session?.user||null;await load();db.auth.onAuthStateChange((_e,v)=>{user=v?.user||null;myPredictions={};load();});setInterval(tick,1000);}
+async function start(){styles();const s=await db.auth.getSession();user=s.data.session?.user||null;await load();db.auth.onAuthStateChange((_e,v)=>{user=v?.user||null;myPredictions={};load();});setInterval(tick,1000);setInterval(load,10*60*1000);}
 start();
 })();
