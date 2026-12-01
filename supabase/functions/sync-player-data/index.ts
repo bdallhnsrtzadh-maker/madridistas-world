@@ -12,15 +12,27 @@ const REAL_MADRID_ID = 541;
 const LA_LIGA_ID = 140;
 const SEASON = 2026;
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function apiGet(path: string, apiKey: string) {
-  const response = await fetch(API_BASE + path, {
-    headers: { "x-apisports-key": apiKey },
-  });
-  const body = await response.json();
-  if (!response.ok || (Array.isArray(body.errors) && body.errors.length)) {
-    throw new Error("API-Football " + path + " failed: " + JSON.stringify(body.errors || body));
+  // Free plans have per-minute limits. Retry rate-limit responses with a pause.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await fetch(API_BASE + path, {
+      headers: { "x-apisports-key": apiKey },
+    });
+    const body = await response.json();
+    const errors = JSON.stringify(body.errors || body);
+    const rateLimited = response.status === 429 || /request limit|too many requests|rate limit/i.test(errors);
+    if (rateLimited && attempt < 2) {
+      await sleep(6500 * (attempt + 1));
+      continue;
+    }
+    if (!response.ok || (Array.isArray(body.errors) && body.errors.length)) {
+      throw new Error("API-Football " + path + " failed: " + errors);
+    }
+    return body;
   }
-  return body;
+  throw new Error("API-Football rate limit: retry attempts exhausted for " + path);
 }
 
 Deno.serve(async (req) => {
@@ -59,37 +71,38 @@ Deno.serve(async (req) => {
     // individually, but only once: already populated profiles are reused on later syncs.
     const { data: existingRows, error: existingError } = await db
       .from("mw_players")
-      .select("api_player_id,nationality,height,weight");
+      .select("api_player_id,nationality,height,weight,profile_checked_at");
     if (existingError) throw existingError;
     const existingById = new Map<number, any>(
       (existingRows || []).map((row: any) => [Number(row.api_player_id), row]),
     );
+    // Process only eight unattempted/incomplete profiles per run.
+    // The marker prevents repeated requests for the same players on subsequent runs.
     const profileIds = squadPlayers
       .map((p: any) => Number(p.id))
       .filter((id: number) => {
         const old = existingById.get(id);
-        return !old || !old.nationality || !old.height || !old.weight;
-      });
+        return !old || ((!old.nationality || !old.height || !old.weight) && !old.profile_checked_at);
+      })
+      .slice(0, 8);
 
     const fetchedProfiles = new Map<number, any>();
     let profileRequests = 0;
     let profileErrors = 0;
-    let cursor = 0;
-    const workers = Array.from({ length: Math.min(4, profileIds.length) }, async () => {
-      while (cursor < profileIds.length) {
-        const id = profileIds[cursor++];
-        try {
-          const body = await apiGet("/players/profiles?player=" + id, apiKey);
-          const raw = Array.isArray(body.response) ? body.response[0] : null;
-          const profile = raw?.player || raw;
-          if (profile && Number(profile.id) === id) fetchedProfiles.set(id, profile);
-          profileRequests++;
-        } catch (_error) {
-          profileErrors++;
-        }
+    for (const id of profileIds) {
+      try {
+        const body = await apiGet("/players/profiles?player=" + id, apiKey);
+        const raw = Array.isArray(body.response) ? body.response[0] : null;
+        const profile = raw?.player || raw;
+        if (profile && Number(profile.id) === id) fetchedProfiles.set(id, profile);
+        profileRequests++;
+      } catch (_error) {
+        profileErrors++;
       }
-    });
-    await Promise.all(workers);
+      // Mark attempted even when the provider has no profile for this player.
+      await db.from("mw_players").update({ profile_checked_at: new Date().toISOString() }).eq("api_player_id", id);
+      await sleep(6500);
+    }
 
     // Season statistics: request all pages reported by the provider, capped to protect the daily quota.
     const statRows: any[] = [];
@@ -163,6 +176,10 @@ Deno.serve(async (req) => {
       stats_pages_requested: Math.min(totalPages, 4),
       profile_requests: profileRequests,
       profile_errors: profileErrors,
+      profiles_remaining: Math.max(0, squadPlayers.filter((p: any) => {
+        const old = existingById.get(Number(p.id));
+        return old && (!old.nationality || !old.height || !old.weight) && !old.profile_checked_at;
+      }).length - profileIds.length),
       synced_at: now,
     }, { headers: corsHeaders });
   } catch (error) {
