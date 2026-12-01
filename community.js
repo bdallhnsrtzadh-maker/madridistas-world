@@ -68,58 +68,66 @@
       '</div>';
   }
   async function loadFeed() {
-    root.innerHTML = composer() + '<div class="mw-feed-message" id="mwCommunityMessage" role="status"></div><div class="mw-empty">Loading community posts…</div>';
+    root.innerHTML = '<div class="mw-feed-head"><h3>Madridistas Community Feed</h3><span class="pill">Posts &amp; discussions</span></div>' +
+      composer() + '<div class="mw-feed-message" id="mwCommunityMessage" role="status"></div><div id="mwPostsList"><div class="mw-empty">Loading community posts…</div></div>';
     const join = root.querySelector('#mwJoinCommunity');
     if (join) join.onclick = () => document.getElementById('loginBtn')?.click();
-    const result = await db.from('community_posts').select('id,user_id,content,created_at').order('created_at',{ascending:false}).limit(40);
-    const loading = root.querySelector('.mw-empty');
-    if (result.error) { if (loading) loading.textContent = 'Could not load posts. Please refresh the page.'; return; }
-    const posts = result.data || [];
-    const ids = posts.map(p => p.id);
-    let comments = [], reactions = [];
-    if (ids.length) {
-      const pair = await Promise.all([
-        db.from('community_comments').select('id,post_id,user_id,content,created_at').in('post_id',ids).order('created_at',{ascending:true}),
-        db.from('community_reactions').select('id,post_id,user_id').in('post_id',ids)
-      ]);
-      if (!pair[0].error) comments = pair[0].data || [];
-      if (!pair[1].error) reactions = pair[1].data || [];
+    const list = root.querySelector('#mwPostsList');
+    try {
+      const result = await db.from('community_posts').select('id,user_id,content,created_at').order('created_at',{ascending:false}).limit(40);
+      if (result.error) {
+        list.innerHTML = '<div class="mw-empty">Could not load posts: ' + esc(result.error.message) + '</div>';
+        return;
+      }
+      const posts = result.data || [];
+      const ids = posts.map(p => p.id);
+      let comments = [], reactions = [];
+      if (ids.length) {
+        const pair = await Promise.all([
+          db.from('community_comments').select('id,post_id,user_id,content,created_at').in('post_id',ids).order('created_at',{ascending:true}),
+          db.from('community_reactions').select('id,post_id,user_id').in('post_id',ids)
+        ]);
+        if (!pair[0].error) comments = pair[0].data || [];
+        if (!pair[1].error) reactions = pair[1].data || [];
+      }
+      await loadProfiles(posts.map(p => p.user_id).concat(comments.map(c => c.user_id)));
+      if (!posts.length) {
+        list.innerHTML = '<div class="mw-empty">No posts yet. Be the first to start a conversation!</div>';
+      } else {
+        list.innerHTML = '';
+        posts.forEach(post => {
+          const profile = profiles[post.user_id] || {};
+          const cs = comments.filter(c => c.post_id === post.id);
+          const rs = reactions.filter(r => r.post_id === post.id);
+          const liked = rs.some(r => r.user_id === (currentUser && currentUser.id));
+          const commentHtml = cs.map(c => {
+            const p = profiles[c.user_id] || {};
+            return '<div class="mw-comment"><strong>' + esc(p.display_name || 'Madridista') + '</strong><small>' + esc(timeAgo(c.created_at)) + '</small><p>' + esc(c.content) + '</p></div>';
+          }).join('');
+          const card = document.createElement('article');
+          card.className = 'mw-post';
+          card.innerHTML = '<div class="mw-post-top">' + avatar(profile) + '<div class="mw-post-author"><strong>' +
+            esc(profile.display_name || 'Madridista') + '</strong><small>' +
+            esc(profile.username ? '@' + profile.username : 'Madridista') + ' · ' + esc(timeAgo(post.created_at)) +
+            '</small></div></div><div class="mw-post-content">' + esc(post.content) + '</div>' +
+            '<div class="mw-post-actions"><button type="button" data-action="like" data-id="' + post.id + '"' + (!currentUser?' disabled':'') + '>' +
+            (liked?'♥':'♡') + ' ' + rs.length + ' Like</button><button type="button" data-action="comments" data-id="' + post.id + '">Comments (' + cs.length + ')</button>' +
+            (currentUser && currentUser.id !== post.user_id ? '<button type="button" data-action="report" data-id="' + post.id + '">Report</button>' : '') +
+            (currentUser && currentUser.id === post.user_id ? '<button type="button" data-action="delete-post" data-id="' + post.id + '">Delete</button>' : '') +
+            '</div><div class="mw-comments" id="mwComments' + post.id + '" hidden><div>' +
+            (commentHtml || '<p class="empty">No comments yet.</p>') + '</div>' +
+            (currentUser ? '<form class="mw-comment-form" data-post="' + post.id + '"><input name="content" maxlength="1000" required placeholder="Write a comment…"><button class="primary" type="submit">Send</button></form>' : '<p class="empty">Sign in to comment.</p>') +
+            '</div>';
+          list.appendChild(card);
+        });
+      }
+      const form = root.querySelector('#mwPostForm');
+      if (form) form.onsubmit = createPost;
+      list.addEventListener('click', handleAction);
+      list.addEventListener('submit', handleComment);
+    } catch (error) {
+      list.innerHTML = '<div class="mw-empty">Feed error: ' + esc(error.message || 'Please refresh the page.') + '</div>';
     }
-    await loadProfiles(posts.map(p => p.user_id).concat(comments.map(c => c.user_id)));
-    const feed = document.createElement('div');
-    feed.id = 'mwPostsList';
-    if (!posts.length) feed.innerHTML = '<div class="mw-empty">No posts yet. Be the first to start a conversation!</div>';
-    posts.forEach(post => {
-      const profile = profiles[post.user_id] || {};
-      const cs = comments.filter(c => c.post_id === post.id);
-      const rs = reactions.filter(r => r.post_id === post.id);
-      const liked = rs.some(r => r.user_id === (currentUser && currentUser.id));
-      const commentHtml = cs.map(c => {
-        const p = profiles[c.user_id] || {};
-        return '<div class="mw-comment"><strong>' + esc(p.display_name || 'Madridista') + '</strong><small>' + esc(timeAgo(c.created_at)) + '</small><p>' + esc(c.content) + '</p></div>';
-      }).join('');
-      const card = document.createElement('article');
-      card.className = 'mw-post';
-      card.innerHTML = '<div class="mw-post-top">' + avatar(profile) + '<div class="mw-post-author"><strong>' +
-        esc(profile.display_name || 'Madridista') + '</strong><small>' +
-        esc(profile.username ? '@' + profile.username : 'Madridista') + ' · ' + esc(timeAgo(post.created_at)) +
-        '</small></div></div><div class="mw-post-content">' + esc(post.content) + '</div>' +
-        '<div class="mw-post-actions"><button type="button" data-action="like" data-id="' + post.id + '"' + (!currentUser?' disabled':'') + '>' +
-        (liked?'♥':'♡') + ' ' + rs.length + ' Like</button><button type="button" data-action="comments" data-id="' + post.id + '">Comments (' + cs.length + ')</button>' +
-        (currentUser && currentUser.id !== post.user_id ? '<button type="button" data-action="report" data-id="' + post.id + '">Report</button>' : '') +
-        (currentUser && currentUser.id === post.user_id ? '<button type="button" data-action="delete-post" data-id="' + post.id + '">Delete</button>' : '') +
-        '</div><div class="mw-comments" id="mwComments' + post.id + '" hidden><div>' +
-        (commentHtml || '<p class="empty">No comments yet.</p>') + '</div>' +
-        (currentUser ? '<form class="mw-comment-form" data-post="' + post.id + '"><input name="content" maxlength="1000" required placeholder="Write a comment…"><button class="primary" type="submit">Send</button></form>' : '<p class="empty">Sign in to comment.</p>') +
-        '</div>';
-      feed.appendChild(card);
-    });
-    const message = root.querySelector('#mwCommunityMessage');
-    if (message) message.after(feed);
-    const form = root.querySelector('#mwPostForm');
-    if (form) form.onsubmit = createPost;
-    feed.addEventListener('click', handleAction);
-    feed.addEventListener('submit', handleComment);
   }
   async function createPost(event) {
     event.preventDefault();
