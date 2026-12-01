@@ -126,6 +126,29 @@ Deno.serve(async (req) => {
       if (key) byName.set(key, player);
     }
 
+    // SofaScore often uses full names while API-Football squad names can be
+    // abbreviated (for example "T. Alexander-Arnold"). If exact matching fails,
+    // use a unique surname match only; never guess when more than one player fits.
+    function findSquadPlayer(sourceName: unknown) {
+      const sourceKey = normalizeName(sourceName);
+      const exact = byName.get(sourceKey);
+      if (exact) return exact;
+
+      const sourceParts = String(sourceName || "")
+        .normalize("NFD")
+        .replace(/[\\u0300-\\u036f]/g, "")
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean);
+      const surname = sourceParts[sourceParts.length - 1] || "";
+      if (surname.length < 4) return null;
+
+      const matches = (currentPlayers || []).filter((player: any) =>
+        normalizeName(player.name).endsWith(surname)
+      );
+      return matches.length === 1 ? matches[0] : null;
+    }
+
     const metricMap: Record<string, string> = {
       appearances: "appearances",
       minutes_played: "minutes_played",
@@ -146,7 +169,7 @@ Deno.serve(async (req) => {
 
     for (const item of statsPlayers) {
       const sourcePlayer = item?.player || {};
-      const target = byName.get(normalizeName(sourcePlayer.name));
+      const target = findSquadPlayer(sourcePlayer.name);
       if (!target) {
         unmatched.push(String(sourcePlayer.name || "Unknown"));
         continue;
