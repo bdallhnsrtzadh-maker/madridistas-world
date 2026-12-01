@@ -227,7 +227,7 @@
         if (!['image/jpeg','image/png','image/webp'].includes(file.type)) throw new Error('Use a JPG, PNG or WebP image.');
         const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
         const path = user.id + '/' + Date.now() + '.' + ext;
-        const { error: uploadError } = await client.storage.from('avatars').upload(path, file, { upsert: true, contentType: file.type });
+        const { error: uploadError } = await client.storage.from('avatars').upload(path, file, { upsert: false, contentType: file.type });
         if (uploadError) throw uploadError;
         const { data: publicData } = client.storage.from('avatars').getPublicUrl(path);
         avatarUrl = publicData.publicUrl;
