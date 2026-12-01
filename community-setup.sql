@@ -127,7 +127,10 @@ grant select on public.community_posts, public.community_comments, public.commun
 grant insert, update, delete on public.community_posts, public.community_comments to authenticated;
 grant insert, delete on public.community_reactions to authenticated;
 grant insert on public.community_reports to authenticated;
-grant usage, select on all sequences in schema public to authenticated;
+grant usage, select on sequence public.community_posts_id_seq to authenticated;
+grant usage, select on sequence public.community_comments_id_seq to authenticated;
+grant usage, select on sequence public.community_reactions_id_seq to authenticated;
+grant usage, select on sequence public.community_reports_id_seq to authenticated;
 
 -- Keep updated_at current when a member edits a post or comment.
 create or replace function public.set_community_updated_at()
