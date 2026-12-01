@@ -53,6 +53,44 @@ Deno.serve(async (req) => {
       }, { status: 502, headers: corsHeaders });
     }
 
+    const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+
+    // The squad endpoint omits several profile fields. Fetch missing player profiles
+    // individually, but only once: already populated profiles are reused on later syncs.
+    const { data: existingRows, error: existingError } = await db
+      .from("mw_players")
+      .select("api_player_id,nationality,height,weight");
+    if (existingError) throw existingError;
+    const existingById = new Map<number, any>(
+      (existingRows || []).map((row: any) => [Number(row.api_player_id), row]),
+    );
+    const profileIds = squadPlayers
+      .map((p: any) => Number(p.id))
+      .filter((id: number) => {
+        const old = existingById.get(id);
+        return !old || !old.nationality || !old.height || !old.weight;
+      });
+
+    const fetchedProfiles = new Map<number, any>();
+    let profileRequests = 0;
+    let profileErrors = 0;
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(4, profileIds.length) }, async () => {
+      while (cursor < profileIds.length) {
+        const id = profileIds[cursor++];
+        try {
+          const body = await apiGet("/players/profiles?player=" + id, apiKey);
+          const raw = Array.isArray(body.response) ? body.response[0] : null;
+          const profile = raw?.player || raw;
+          if (profile && Number(profile.id) === id) fetchedProfiles.set(id, profile);
+          profileRequests++;
+        } catch (_error) {
+          profileErrors++;
+        }
+      }
+    });
+    await Promise.all(workers);
+
     // Season statistics: request all pages reported by the provider, capped to protect the daily quota.
     const statRows: any[] = [];
     let page = 1;
@@ -82,7 +120,8 @@ Deno.serve(async (req) => {
     const now = new Date().toISOString();
     const rows = squadPlayers.map((p: any) => {
       const id = Number(p.id);
-      const profile = profilesById.get(id) || {};
+      const profile = { ...(profilesById.get(id) || {}), ...(fetchedProfiles.get(id) || {}) };
+      const existing = existingById.get(id) || {};
       const stats = statsById.get(id) || {};
       const games = stats.games || {};
       const goals = stats.goals || {};
@@ -93,9 +132,9 @@ Deno.serve(async (req) => {
         firstname: profile.firstname || null,
         lastname: profile.lastname || null,
         age: profile.age ?? p.age ?? null,
-        nationality: profile.nationality || null,
-        height: profile.height || null,
-        weight: profile.weight || null,
+        nationality: profile.nationality || existing.nationality || null,
+        height: profile.height || existing.height || null,
+        weight: profile.weight || existing.weight || null,
         shirt_number: p.number ?? null,
         position: p.position || null,
         photo: profile.photo || p.photo || (id ? "https://media.api-sports.io/football/players/" + id + ".png" : null),
@@ -108,7 +147,6 @@ Deno.serve(async (req) => {
       };
     }).filter((p: any) => p.api_player_id > 0);
 
-    const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
     const { error } = await db.from("mw_players").upsert(rows, { onConflict: "api_player_id" });
     if (error) throw error;
 
@@ -123,6 +161,8 @@ Deno.serve(async (req) => {
       statistics_records: statRows.length,
       players_synced: rows.length,
       stats_pages_requested: Math.min(totalPages, 4),
+      profile_requests: profileRequests,
+      profile_errors: profileErrors,
       synced_at: now,
     }, { headers: corsHeaders });
   } catch (error) {
