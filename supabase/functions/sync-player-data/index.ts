@@ -68,16 +68,21 @@ Deno.serve(async (req) => {
     } while (page <= totalPages && page <= 4);
 
     const statsById = new Map<number, any>();
+    const profilesById = new Map<number, any>();
     for (const item of statRows) {
       const playerId = Number(item.player?.id);
-      if (playerId && Array.isArray(item.statistics) && item.statistics.length) {
-        statsById.set(playerId, item.statistics[0]);
+      if (playerId) {
+        profilesById.set(playerId, item.player || {});
+        if (Array.isArray(item.statistics) && item.statistics.length) {
+          statsById.set(playerId, item.statistics[0]);
+        }
       }
     }
 
     const now = new Date().toISOString();
     const rows = squadPlayers.map((p: any) => {
       const id = Number(p.id);
+      const profile = profilesById.get(id) || {};
       const stats = statsById.get(id) || {};
       const games = stats.games || {};
       const goals = stats.goals || {};
@@ -85,15 +90,15 @@ Deno.serve(async (req) => {
       return {
         api_player_id: id,
         name: p.name || "Unknown player",
-        firstname: null,
-        lastname: null,
-        age: p.age ?? null,
-        nationality: null,
-        height: null,
-        weight: null,
+        firstname: profile.firstname || null,
+        lastname: profile.lastname || null,
+        age: profile.age ?? p.age ?? null,
+        nationality: profile.nationality || null,
+        height: profile.height || null,
+        weight: profile.weight || null,
         shirt_number: p.number ?? null,
         position: p.position || null,
-        photo: p.photo || (id ? "https://media.api-sports.io/football/players/" + id + ".png" : null),
+        photo: profile.photo || p.photo || (id ? "https://media.api-sports.io/football/players/" + id + ".png" : null),
         appearances: Number(games.appearances || 0),
         goals: Number(goals.total || 0),
         assists: Number(goals.assists || 0),
