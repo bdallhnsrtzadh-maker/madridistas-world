@@ -49,7 +49,8 @@ Deno.serve(async (req) => {
     const liveAge = match.live_checked_at ? now - new Date(match.live_checked_at).getTime() : Infinity;
     const lineupAge = match.lineups_checked_at ? now - new Date(match.lineups_checked_at).getTime() : Infinity;
 
-    if (liveAge < (isLiveCached ? 25000 : 3 * 60 * 1000) &&
+    const cacheWindow = isLiveCached || now >= kickoff ? 25000 : 3 * 60 * 1000;
+    if (liveAge < cacheWindow &&
         (Array.isArray(match.official_lineups) && match.official_lineups.length >= 2)) {
       return json({
         ok: true, cached: true, status: match.lineups_status || "pending",
