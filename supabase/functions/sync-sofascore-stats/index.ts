@@ -126,27 +126,64 @@ Deno.serve(async (req) => {
       if (key) byName.set(key, player);
     }
 
-    // SofaScore often uses full names while API-Football squad names can be
-    // abbreviated (for example "T. Alexander-Arnold"). If exact matching fails,
-    // use a unique surname match only; never guess when more than one player fits.
-    function findSquadPlayer(sourceName: unknown) {
-      const sourceKey = normalizeName(sourceName);
-      const exact = byName.get(sourceKey);
-      if (exact) return exact;
+    // SofaScore uses full names, while API-Football squad names are often
+    // abbreviated as "J.Bellingham" or "T.Alexander-Arnold". Match exact
+    // normalized names first, then compare surname (including hyphenated
+    // surnames) and first initial. A small edit-distance allowance handles
+    // minor spelling differences, but ambiguous matches are never guessed.
+    function editDistance(a: string, b: string): number {
+      const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= a.length; i++) {
+        let diagonal = row[0];
+        row[0] = i;
+        for (let j = 1; j <= b.length; j++) {
+          const above = row[j];
+          row[j] = Math.min(
+            row[j] + 1,
+            row[j - 1] + 1,
+            diagonal + (a[i - 1] === b[j - 1] ? 0 : 1),
+          );
+          diagonal = above;
+        }
+      }
+      return row[b.length];
+    }
 
-      const sourceParts = String(sourceName || "")
+    function nameParts(value: unknown): string[] {
+      return String(value || "")
         .normalize("NFD")
         .replace(/[\\u0300-\\u036f]/g, "")
         .toLowerCase()
         .split(/[^a-z0-9]+/)
         .filter(Boolean);
-      const surname = sourceParts[sourceParts.length - 1] || "";
-      if (surname.length < 4) return null;
+    }
 
-      const matches = (currentPlayers || []).filter((player: any) =>
-        normalizeName(player.name).endsWith(surname)
-      );
-      return matches.length === 1 ? matches[0] : null;
+    function findSquadPlayer(sourceName: unknown) {
+      const sourceKey = normalizeName(sourceName);
+      const exact = byName.get(sourceKey);
+      if (exact) return exact;
+
+      const sourceParts = nameParts(sourceName);
+      if (sourceParts.length < 2) return null;
+      const sourceInitial = sourceParts[0][0];
+      const sourceSurname = sourceParts.slice(1).join("");
+      if (sourceSurname.length < 4) return null;
+
+      const candidates = (currentPlayers || []).map((player: any) => {
+        const parts = nameParts(player.name);
+        if (parts.length < 2) return null;
+        const targetInitial = parts[0][0];
+        const targetSurname = parts.slice(1).join("");
+        const distance = editDistance(sourceSurname, targetSurname);
+        const allowedDistance = sourceSurname.length >= 8 ? 2 : 1;
+        if (sourceInitial !== targetInitial || distance > allowedDistance) return null;
+        return { player, distance };
+      }).filter(Boolean) as Array<{ player: any; distance: number }>;
+
+      if (!candidates.length) return null;
+      candidates.sort((a, b) => a.distance - b.distance);
+      if (candidates.length > 1 && candidates[0].distance === candidates[1].distance) return null;
+      return candidates[0].player;
     }
 
     const metricMap: Record<string, string> = {
