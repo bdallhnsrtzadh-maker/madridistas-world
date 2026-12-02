@@ -34,6 +34,33 @@
   let players = [];
   let seasonStatsAvailable = false;
 
+  // Prefer the full profile name when the squad endpoint only supplies an initial.
+  function getDisplayName(player) {
+    const first = String(player.firstname || '').trim();
+    const last = String(player.lastname || '').trim();
+    if (first && last && first.length > 1) return first + ' ' + last;
+
+    const knownNames = {
+      'j.bellingham': 'Jude Bellingham',
+      'f.valverde': 'Federico Valverde',
+      't.courtois': 'Thibaut Courtois',
+      'a.guler': 'Arda Güler',
+      'e.camavinga': 'Eduardo Camavinga',
+      'a.tchouameni': 'Aurélien Tchouaméni',
+      'a.carreras': 'Álvaro Carreras',
+      'd.huijsen': 'Dean Huijsen',
+      'k.mbappe': 'Kylian Mbappé',
+      'v.junior': 'Vinícius Júnior',
+      'r.asencio': 'Raúl Asencio',
+      'b.diaz': 'Brahim Díaz',
+      'd.ceballos': 'Dani Ceballos',
+      'a.rudiger': 'Antonio Rüdiger',
+      'd.alaba': 'David Alaba',
+      'l.modric': 'Luka Modrić'
+    };
+    return knownNames[String(player.name || '').trim().toLowerCase()] || player.name || 'Unknown player';
+  }
+
   function setNotice() {
     if (!notice) return;
     const fa = document.getElementById('language')?.value === 'fa';
@@ -47,7 +74,7 @@
     const p = positionFilter?.value || 'all';
     const sort = sortSelect?.value || 'name';
     const list = players.filter(player =>
-      (player.name || '').toLocaleLowerCase().includes(q) &&
+      getDisplayName(player).toLocaleLowerCase().includes(q) &&
       (p === 'all' || player.positionCode === p)
     );
 
@@ -55,7 +82,7 @@
       if (sort === 'goals') return (b.goals || 0) - (a.goals || 0);
       if (sort === 'assists') return (b.assists || 0) - (a.assists || 0);
       if (sort === 'rating') return (b.rating || 0) - (a.rating || 0);
-      return a.name.localeCompare(b.name);
+      return getDisplayName(a).localeCompare(getDisplayName(b));
     });
 
     grid.innerHTML = '';
@@ -64,7 +91,7 @@
       card.className = 'player';
       const stats = seasonStatsAvailable;
       const photo = player.photo
-        ? '<img src="' + escapeHtml(player.photo) + '" alt="' + escapeHtml(player.name) + '" loading="lazy" referrerpolicy="no-referrer">'
+        ? '<img src="' + escapeHtml(player.photo) + '" alt="' + escapeHtml(getDisplayName(player)) + '" loading="lazy" referrerpolicy="no-referrer">'
         : '<span aria-hidden="true">⚽</span>';
       card.innerHTML =
         '<div class="player-top"><span>#' + escapeHtml(player.shirt_number ?? '—') + '</span><span>' + escapeHtml(player.positionCode) + '</span></div>' +
@@ -128,7 +155,7 @@
     if (notice) notice.textContent = 'Loading official Real Madrid squad…';
     const { data, error } = await db
       .from('mw_players')
-      .select('api_player_id,name,age,nationality,height,weight,shirt_number,position,photo,appearances,goals,assists,rating,minutes_played,expected_goals,total_shots,accurate_passes_percentage,tackles,big_chances_created,is_current')
+      .select('api_player_id,name,firstname,lastname,age,nationality,height,weight,shirt_number,position,photo,appearances,goals,assists,rating,minutes_played,expected_goals,total_shots,accurate_passes_percentage,tackles,big_chances_created,is_current')
       .eq('is_current', true)
       .order('name', { ascending: true });
 
