@@ -87,16 +87,17 @@
 
     grid.innerHTML = '';
     list.forEach(player => {
+      const displayName = getDisplayName(player);
       const card = document.createElement('article');
       card.className = 'player';
       const stats = seasonStatsAvailable;
       const photo = player.photo
-        ? '<img src="' + escapeHtml(player.photo) + '" alt="' + escapeHtml(getDisplayName(player)) + '" loading="lazy" referrerpolicy="no-referrer">'
+        ? '<img src="' + escapeHtml(player.photo) + '" alt="' + escapeHtml(displayName) + '" loading="lazy" referrerpolicy="no-referrer">'
         : '<span aria-hidden="true">⚽</span>';
       card.innerHTML =
         '<div class="player-top"><span>#' + escapeHtml(player.shirt_number ?? '—') + '</span><span>' + escapeHtml(player.positionCode) + '</span></div>' +
         '<div class="player-photo">' + photo + '</div>' +
-        '<h3>' + escapeHtml(player.name) + '</h3>' +
+        '<h3>' + escapeHtml(displayName) + '</h3>' +
         '<div class="player-badges"><span>' + escapeHtml(player.nationality || '—') + '</span>' +
         (player.age ? '<span>' + escapeHtml(player.age) + ' yrs</span>' : '') + '</div>' +
         '<div class="player-metrics"><span>Apps<b>' + (stats ? escapeHtml(player.appearances) : '—') + '</b></span>' +
@@ -118,18 +119,19 @@
     const old = document.getElementById('mwPlayerProfileModal');
     if (old) old.remove();
 
+    const displayName = getDisplayName(player);
     const modal = document.createElement('div');
     modal.id = 'mwPlayerProfileModal';
     modal.className = 'modal profile-modal open';
     const photo = player.photo
-      ? '<img src="' + escapeHtml(player.photo) + '" alt="' + escapeHtml(player.name) + '" style="width:112px;height:112px;object-fit:cover;border-radius:16px">'
+      ? '<img src="' + escapeHtml(player.photo) + '" alt="' + escapeHtml(displayName) + '" style="width:112px;height:112px;object-fit:cover;border-radius:16px">'
       : '<div style="width:112px;height:112px;display:grid;place-items:center;background:#173554;border-radius:16px;font-size:42px">⚽</div>';
     const statValue = value => seasonStatsAvailable ? escapeHtml(value ?? '—') : '—';
     modal.innerHTML =
       '<div class="modal-box">' +
       '<button type="button" class="auth-x" aria-label="Close">×</button>' +
       '<div style="display:flex;align-items:center;gap:16px;margin-bottom:16px">' + photo +
-      '<div><div class="eyebrow">REAL MADRID · FIRST TEAM</div><h2 style="margin:5px 0">' + escapeHtml(player.name) + '</h2>' +
+      '<div><div class="eyebrow">REAL MADRID · FIRST TEAM</div><h2 style="margin:5px 0">' + escapeHtml(displayName) + '</h2>' +
       '<p style="margin:0;color:var(--muted)">' + escapeHtml(player.position || player.positionCode) + '</p></div></div>' +
       '<div class="profile-stats">' +
       '<div class="profile-stat"><small>Shirt number</small><b>' + escapeHtml(player.shirt_number ?? '—') + '</b></div>' +
