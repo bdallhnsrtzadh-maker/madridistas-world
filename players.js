@@ -58,7 +58,8 @@
       'd.alaba': 'David Alaba',
       'l.modric': 'Luka Modrić'
     };
-    return knownNames[String(player.name || '').trim().toLowerCase()] || player.name || 'Unknown player';
+    const nameKey = String(player.name || '').trim().toLowerCase().replace(/\s+/g, '');
+    return knownNames[nameKey] || player.name || 'Unknown player';
   }
 
   function setNotice() {
