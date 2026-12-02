@@ -112,11 +112,21 @@ Deno.serve(async (req) => {
     }
 
     const syncedAt = new Date().toISOString();
+    const madridHome = Number(fixture.teams?.home?.id) === 541;
+    const fixtureGoals = fixture.goals || {};
+    const scoreHome = Number.isInteger(fixtureGoals.home) ? fixtureGoals.home : null;
+    const scoreAway = Number.isInteger(fixtureGoals.away) ? fixtureGoals.away : null;
+    const matchState = ["FT","AET","PEN"].includes(shortStatus) ? "finished"
+      : liveStatuses.includes(shortStatus) ? "live"
+      : ["PST","CANC","SUSP","ABD"].includes(shortStatus) ? "postponed" : "scheduled";
     const update: Record<string, unknown> = {
       api_football_fixture_id: fixtureId,
       live_fixture: fixture,
       live_events: events,
       live_checked_at: syncedAt,
+      status: matchState,
+      real_goals: scoreHome === null || scoreAway === null ? null : (madridHome ? scoreHome : scoreAway),
+      opponent_goals: scoreHome === null || scoreAway === null ? null : (madridHome ? scoreAway : scoreHome),
     };
     if (lineupAge >= 15 * 60 * 1000 && canHaveLineup) {
       update.official_lineups = lineups;
