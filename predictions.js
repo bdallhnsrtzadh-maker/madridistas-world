@@ -111,7 +111,7 @@ function renderLineupTeam(item){
 }
 function matchStatus(f){
  const st=f?.fixture?.status||{}, code=st.short||'';
- const names={1H:'First half',HT:'Half-time',2H:'Second half',ET:'Extra time',BT:'Extra-time break',P:'Penalty shootout',FT:'Full time',AET:'Full time (after extra time)',PEN:'Finished on penalties',NS:'Not started',TBD:'Kick-off time to be confirmed',PST:'Postponed',CANC:'Cancelled',SUSP:'Suspended',INT:'Interrupted',LIVE:'Live'};
+ const names={'1H':'First half','HT':'Half-time','2H':'Second half','ET':'Extra time','BT':'Extra-time break','P':'Penalty shootout','FT':'Full time','AET':'Full time (after extra time)','PEN':'Finished on penalties','NS':'Not started','TBD':'Kick-off time to be confirmed','PST':'Postponed','CANC':'Cancelled','SUSP':'Suspended','INT':'Interrupted','LIVE':'Live'};
  return {code,label:names[code]||st.long||'Match status unavailable',elapsed:st.elapsed,extra:st.extra};
 }
 function eventMarkup(events){
