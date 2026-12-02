@@ -21,6 +21,15 @@ function styles(){if(document.getElementById('mwPredStyles'))return;let s=docume
 .mw-lineup-list li{padding:3px 0;color:#dce6f0}
 .mw-lineup-list small{color:var(--muted)}
 .mw-lineup-sub{margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
+.mw-centre-score{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;text-align:center;padding:14px;background:#102943;border-radius:12px}
+.mw-centre-score strong{font-size:28px;white-space:nowrap;color:var(--gold2)}
+.mw-centre-status{text-align:center;margin:10px 0 18px;color:var(--green);font-weight:800}
+.mw-lineups h4,.mw-lineups>h4{margin:16px 0 9px}
+.mw-event-list{list-style:none;padding:0;margin:0}
+.mw-event-list li{display:grid;grid-template-columns:42px 24px 1fr;gap:8px;align-items:start;padding:9px 4px;border-bottom:1px solid var(--line);font-size:12px}
+.mw-event-minute{color:var(--gold2)}
+.mw-event-list small{display:block;color:var(--muted);margin-top:2px}
+@media(max-width:560px){.mw-centre-score strong{font-size:22px}.mw-lineup-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.mw-lineup-grid{grid-template-columns:1fr}}
 @media(max-width:700px){.mw-pred-grid{grid-template-columns:1fr}.mw-pred-form{grid-template-columns:1fr 1fr}.mw-pred-form button{grid-column:1/-1}.mw-team-crest{width:46px;height:46px}}`;document.head.appendChild(s);}
 function message(t,err){let n=root.querySelector('#mwPredMessage');if(n){n.textContent=t||'';n.classList.toggle('error',!!err);}}
@@ -61,7 +70,7 @@ function matchCard(m){
  (m.status==='scheduled'&&!started?'<div class="mw-pred-note">Time until kick-off</div><div class="mw-count" data-countdown="'+esc(m.kickoff_at)+'">'+left(m.kickoff_at)+'</div>':'')+
  (m.status==='live'?'<div class="mw-pred-note">Live scoreboard — updated by match data administrator.</div>':'')+
  (m.status==='scheduled'&&!started?'<form class="mw-pred-form" data-match="'+m.id+'"><label>Real Madrid<input type="number" name="real" min="0" max="20" required value="'+(p?p.real_goals:'')+'"></label><label>'+esc(m.opponent)+'<input type="number" name="opponent" min="0" max="20" required value="'+(p?p.opponent_goals:'')+'"></label><button class="primary" type="submit">'+(p?'Update prediction':'Predict')+'</button></form><div class="mw-pred-note">'+(p?'Your prediction is saved. You can change it until kick-off.':'Sign in to save your prediction.')+'</div>':p?'<div class="mw-pred-note">Your prediction: '+p.real_goals+' — '+p.opponent_goals+'</div>':'<div class="mw-pred-note">Predictions are closed.</div>')+
- '<button type="button" class="mw-lineup-toggle" data-lineup-match="'+m.id+'">Check official line-up</button><div class="mw-lineups" id="mwLineups-'+m.id+'" hidden></div></article>';
+ (m.lineups_status==='available'&&Array.isArray(m.official_lineups)&&m.official_lineups.length>=2?'<button type="button" class="mw-lineup-toggle" data-lineup-match="'+m.id+'">Open live match centre</button><div class="mw-lineups" id="mwLineups-'+m.id+'" hidden></div>':'')+'</article>';
 }
 async function load(){
  root.innerHTML='<div class="section-head"><div><div class="eyebrow">MADRIDISTAS PREDICTIONS</div><h2>Predict the next match</h2><p>Make your prediction before kick-off and climb the leaderboard.</p></div><span class="pill">Fan points · No betting</span></div><div class="mw-pred-message" id="mwPredMessage"></div><div class="mw-pred-grid"><div><div id="mwUpcoming"><div class="mw-pred-card">Loading fixtures…</div></div><div class="mw-pred-card"><h3>Scoring rules</h3><p class="mw-pred-note">Exact score: 30 pts · Correct Madrid win: 20 pts · Correct draw: 15 pts · Correct goal difference with correct outcome: 15 pts · Incorrect prediction or Madrid loss: 5 pts.</p></div></div><div class="mw-pred-card"><h3>Supporter leaderboard</h3><div id="mwLeaderboard">Loading rankings…</div></div></div>';
@@ -77,6 +86,9 @@ async function load(){
   return;
  }
  matches=r.data||[];
+ await precheckMatchLineups(matches);
+ const refreshed=await db.from('mw_matches').select('*').order('kickoff_at',{ascending:true}).limit(100);
+ if(!refreshed.error)matches=refreshed.data||matches;
  const apiBadge=document.querySelector('[data-i="apiRequired"]');
  if(apiBadge)apiBadge.textContent=document.documentElement.lang==="fa"?"داده‌ها به‌روز هستند":"Live data connected";
  renderHomeWidgets(matches);
@@ -91,31 +103,68 @@ async function load(){
  if(lb.error){root.querySelector('#mwLeaderboard').textContent='Leaderboard will appear after database setup.';}
  else {const rows=lb.data||[];root.querySelector('#mwLeaderboard').innerHTML=rows.length?'<table class="mw-pred-table"><thead><tr><th>#</th><th>Madridista</th><th>Pts</th></tr></thead><tbody>'+rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.display_name||x.username||'Madridista')+'</td><td><b>'+x.total_points+'</b></td></tr>').join('')+'</tbody></table>':'<p class="mw-pred-note">The leaderboard will populate after completed matches are scored.</p>';}
 }
+let liveRefreshTimer=null;
 function renderLineupTeam(item){
  const team=item.team||{}, starters=Array.isArray(item.startXI)?item.startXI:[], subs=Array.isArray(item.substitutes)?item.substitutes:[];
  const list=players=>players.map(p=>{const x=p.player||{};return '<li><b>'+(x.number??'—')+'</b> '+esc(x.name||'Unknown')+' <small>'+(x.pos?('· '+esc(x.pos)):'')+'</small></li>';}).join('');
- return '<section class="mw-lineup-team"><h4>'+esc(team.name||'Team')+'</h4><div class="mw-lineup-meta">'+esc(item.formation||'Formation unavailable')+(item.coach?.name?' · '+esc(item.coach.name):'')+'</div><b style="font-size:11px">Starting XI</b><ol class="mw-lineup-list">'+(starters.length?list(starters):'<li>Not available</li>')+'</ol><div class="mw-lineup-sub"><b style="font-size:11px">Substitutes</b><ol class="mw-lineup-list">'+(subs.length?list(subs):'<li>Not available</li>')+'</ol></div></section>';
+ return '<section class="mw-lineup-team"><h4>'+esc(team.name||'Team')+'</h4><div class="mw-lineup-meta">Formation: '+esc(item.formation||'—')+(item.coach?.name?' · Coach: '+esc(item.coach.name):'')+'</div><b style="font-size:11px">Starting XI</b><ol class="mw-lineup-list">'+(starters.length?list(starters):'<li>Not available</li>')+'</ol><div class="mw-lineup-sub"><b style="font-size:11px">Substitutes</b><ol class="mw-lineup-list">'+(subs.length?list(subs):'<li>Not available</li>')+'</ol></div></section>';
+}
+function matchStatus(f){
+ const st=f?.fixture?.status||{}, code=st.short||'';
+ const names={1H:'First half',HT:'Half-time',2H:'Second half',ET:'Extra time',BT:'Extra-time break',P:'Penalty shootout',FT:'Full time',AET:'Full time (after extra time)',PEN:'Finished on penalties',NS:'Not started',TBD:'Kick-off time to be confirmed',PST:'Postponed',CANC:'Cancelled',SUSP:'Suspended',INT:'Interrupted',LIVE:'Live'};
+ return {code,label:names[code]||st.long||'Match status unavailable',elapsed:st.elapsed,extra:st.extra};
+}
+function eventMarkup(events){
+ if(!Array.isArray(events)||!events.length)return '<p class="mw-pred-note">No match events have been recorded yet.</p>';
+ const icon=e=>{const d=String(e.detail||'').toLowerCase(),t=String(e.type||'').toLowerCase();if(t==='goal')return '⚽';if(t==='card')return d.includes('red')?'🟥':'🟨';if(t==='subst')return '🔄';if(t==='var')return '📺';return '•';};
+ const minute=e=>String(e.time?.elapsed??'')+(e.time?.extra?'+'+e.time.extra:'')+"'";
+ return '<ol class="mw-event-list">'+events.map(e=>'<li><b class="mw-event-minute">'+esc(minute(e))+'</b><span>'+icon(e)+'</span><span><b>'+esc(e.player?.name||e.assist?.name||e.type||'Event')+'</b><small>'+esc(e.detail||e.type||'')+(e.assist?.name?' · Assist: '+esc(e.assist.name):'')+(e.comments?' · '+esc(e.comments):'')+'</small></span></li>').join('')+'</ol>';
+}
+function renderMatchCentre(box,data){
+ const f=data.fixture||{}, st=matchStatus(f), goals=f.goals||{}, home=f.teams?.home||{}, away=f.teams?.away||{};
+ const score=(goals.home??'—')+' — '+(goals.away??'—');
+ const minute=st.elapsed!==null&&st.elapsed!==undefined?st.elapsed+(st.extra?'+'+st.extra:'')+"'":'';
+ const teams=Array.isArray(data.lineups)?data.lineups:[];
+ box.innerHTML='<div class="mw-centre-score"><div><b>'+esc(home.name||'Home')+'</b></div><strong>'+esc(score)+'</strong><div><b>'+esc(away.name||'Away')+'</b></div></div><div class="mw-centre-status">'+(st.code==='1H'||st.code==='2H'||st.code==='ET'||st.code==='LIVE'?'🔴 ':'')+esc(st.label)+(minute?' · '+esc(minute):'')+'</div><h4>Official line-ups</h4><div class="mw-lineup-grid">'+teams.map(renderLineupTeam).join('')+'</div><h4>Match timeline</h4>'+eventMarkup(data.events)+'<p class="mw-pred-note">Last updated: '+esc(data.checked_at?date(data.checked_at):'just now')+'</p>';
+ const isLive=['1H','HT','2H','ET','BT','P','LIVE'].includes(st.code);
+ if(isLive){
+  if(liveRefreshTimer)clearInterval(liveRefreshTimer);
+  const id=Number(box.id.replace('mwLineups-',''));
+  liveRefreshTimer=setInterval(()=>refreshMatchCentre(id),30000);
+ }else if(liveRefreshTimer){clearInterval(liveRefreshTimer);liveRefreshTimer=null;}
+}
+async function refreshMatchCentre(id){
+ const box=root.querySelector('#mwLineups-'+id);if(!box||box.hidden)return;
+ try{const {data,error}=await db.functions.invoke('get-match-lineups',{body:{match_id:id}});if(error)throw error;if(data?.ok&&data.lineups?.length>=2)renderMatchCentre(box,data);}catch(e){console.warn('Match centre refresh failed',e);}
 }
 async function loadOfficialLineup(e){
- const button=e.currentTarget, id=Number(button.dataset.lineupMatch), box=root.querySelector('#mwLineups-'+id);
+ const button=e.currentTarget,id=Number(button.dataset.lineupMatch),box=root.querySelector('#mwLineups-'+id);
  if(!box||button.disabled)return;
- button.disabled=true;button.textContent='Checking official line-up…';box.hidden=false;box.textContent='Connecting to the official match-data provider…';
+ button.disabled=true;button.textContent='Loading match centre…';box.hidden=false;box.textContent='Loading official line-ups and match events…';
  try{
   const {data,error}=await db.functions.invoke('get-match-lineups',{body:{match_id:id}});
   if(error)throw error;
-  if(!data?.ok)throw new Error(data?.error||'Line-up request failed');
-  const rows=Array.isArray(data.lineups)?data.lineups:[];
-  if(rows.length>=2){
-   box.innerHTML='<div class="mw-lineup-grid">'+rows.map(renderLineupTeam).join('')+'</div><p class="mw-pred-note">Official team sheets · Last checked '+esc(data.checked_at?date(data.checked_at):'just now')+'</p>';
-   button.textContent='Refresh official line-up';
+  if(!data?.ok)throw new Error(data?.error||'Match centre request failed');
+  if(Array.isArray(data.lineups)&&data.lineups.length>=2){
+   renderMatchCentre(box,data);button.textContent='Refresh match centre';
   }else{
-   box.textContent=data.status==='fixture_not_found'?'This fixture is not available in the line-up provider yet. Please check again later.':'The official line-up has not been published yet. It is usually released shortly before kick-off.';
-   button.textContent='Check again later';
+   box.textContent='Official line-ups are not available for this match yet.';
+   button.textContent='Line-ups unavailable';button.hidden=true;
   }
- }catch(err){
-  box.textContent='Could not load the official line-up: '+(err?.message||'Unknown error');
-  button.textContent='Try again';
- }finally{button.disabled=false;}
+ }catch(err){box.textContent='Could not load the match centre: '+(err?.message||'Unknown error');button.textContent='Try again';}
+ finally{button.disabled=false;}
+}
+async function precheckMatchLineups(list){
+ const now=Date.now();
+ const candidates=list.filter(m=>{
+  const kick=new Date(m.kickoff_at).getTime();
+  const inWindow=kick>=now-48*60*60*1000&&kick<=now+3*60*60*1000;
+  const checked=m.lineups_checked_at?now-new Date(m.lineups_checked_at).getTime():Infinity;
+  return inWindow&&checked>15*60*1000&&m.lineups_status!=='available';
+ }).slice(0,3);
+ for(const m of candidates){
+  try{await db.functions.invoke('get-match-lineups',{body:{match_id:m.id}});}catch(e){console.warn('Line-up precheck failed',e);}
+ }
 }
 async function savePrediction(e){e.preventDefault();if(!user){message('Please sign in before submitting a prediction.',true);document.getElementById('loginBtn')?.click();return;}const f=e.currentTarget,id=Number(f.dataset.match),fd=new FormData(f),a=Number(fd.get('real')),b=Number(fd.get('opponent'));if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>20||b>20){message('Enter a score from 0 to 20 for both teams.',true);return;}const old=myPredictions[id];const payload={match_id:id,user_id:user.id,real_goals:a,opponent_goals:b};const q=old?db.from('mw_predictions').update({real_goals:a,opponent_goals:b}).eq('match_id',id).eq('user_id',user.id):db.from('mw_predictions').insert(payload);const r=await q;if(r.error){message(r.error.message.includes('started')?'Kick-off has passed. Predictions are closed.':r.error.message,true);return;}message('Prediction saved successfully.');await load();}
 function tick(){root.querySelectorAll('[data-countdown]').forEach(n=>{const t=new Date(n.dataset.countdown).getTime();n.textContent=left(n.dataset.countdown);if(Date.now()>=t){n.textContent='Kick-off reached';load();}});}
