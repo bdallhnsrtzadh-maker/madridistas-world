@@ -50,8 +50,11 @@ Deno.serve(async (req) => {
     const lineupAge = match.lineups_checked_at ? now - new Date(match.lineups_checked_at).getTime() : Infinity;
 
     const cacheWindow = isLiveCached || now >= kickoff ? 25000 : 3 * 60 * 1000;
-    if (liveAge < cacheWindow &&
-        (Array.isArray(match.official_lineups) && match.official_lineups.length >= 2)) {
+    const canHaveLineup = now >= kickoff - 3 * 60 * 60 * 1000;
+    const lineupNeedsRefresh = canHaveLineup && lineupAge >= 15 * 60 * 1000;
+    // Reuse fresh live data even if official lineups have not been published yet.
+    // Once the lineup cache is 15 minutes old, continue through to re-check it.
+    if (liveAge < cacheWindow && !lineupNeedsRefresh) {
       return json({
         ok: true, cached: true, status: match.lineups_status || "pending",
         lineups: match.official_lineups || [], fixture: match.live_fixture,
