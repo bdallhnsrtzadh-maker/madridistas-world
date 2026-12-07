@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
     let lineups: any[] = Array.isArray(match.official_lineups) ? match.official_lineups : [];
     let checkedAt = match.lineups_checked_at;
     let lineupStatus = match.lineups_status || "pending";
-    const canHaveLineup = now >= kickoff - 3 * 60 * 60 * 1000;
+
     if (lineupAge >= 15 * 60 * 1000 && canHaveLineup) {
       lineups = await apiGet("fixtures/lineups?fixture=" + fixtureId, apiKey);
       checkedAt = new Date().toISOString();
