@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#071426"><title>Live Match Centre — Madridistas World</title>
+<style>
+:root{--bg:#071426;--panel:#0d2038;--panel2:#102943;--line:rgba(196,215,238,.14);--text:#f4f7fb;--muted:#9eb0c5;--gold:#e2c47e;--green:#65d6ae}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 75% -10%,#18385b 0,transparent 35%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1100px;margin:auto;padding:22px 18px 55px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}.brand{font-weight:900;letter-spacing:.4px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:2px}.back{color:var(--gold);text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:9px 13px}
+.card{background:linear-gradient(145deg,#122d49,#0b1d32);border:1px solid var(--line);border-radius:18px;padding:20px;margin:14px 0}
+.status{text-align:center;color:var(--green);font-weight:850;margin:8px 0 16px}.score{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center;text-align:center}.score strong{font-size:clamp(28px,6vw,48px);color:var(--gold);white-space:nowrap}.team{font-weight:850;font-size:clamp(14px,2.5vw,20px)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.teamcard{background:var(--panel2);border:1px solid var(--line);border-radius:13px;padding:15px;min-width:0}.teamcard h3{margin:0 0 4px}.meta{color:var(--gold);font-size:12px;margin-bottom:10px}.players{padding-left:22px;margin:7px 0 0;font-size:13px}.players li{padding:4px 0;border-bottom:1px solid rgba(255,255,255,.04)}.players small{color:var(--muted)}.sub{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.events{list-style:none;padding:0;margin:0}.events li{display:grid;grid-template-columns:45px 25px 1fr;gap:8px;padding:10px 4px;border-bottom:1px solid var(--line);align-items:start;font-size:13px}.minute{color:var(--gold);font-weight:800}.events small{display:block;color:var(--muted);margin-top:2px}
+.muted{color:var(--muted)}.error{color:#ffaaaa}.refresh{border:1px solid var(--line);background:#183653;color:var(--gold);border-radius:9px;padding:8px 12px;cursor:pointer}.headrow{display:flex;justify-content:space-between;align-items:center;gap:10px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.card{padding:15px}.score{gap:6px}.team{font-size:13px}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div class="brand">♛ MADRIDISTAS WORLD<small>LIVE MATCH CENTRE</small></div><a class="back" href="index.html#matches">← Back to matches</a></header>
+<div id="matchCentre" class="card"><p class="muted">Loading official match data…</p></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script><script src="match-center.js"></script>
+</body></html>
